@@ -1,4 +1,6 @@
-// eero_cradle.scad  -- v2
+// eero_cradle.scad  -- v3
+// v3: front screws pulled inboard for straight driver access, bigger windows,
+//     1.2mm chamfer on the outer bottom edge, vertical sizing derived from measurements.
 // Ceiling cradle for an eero Pro 6 — mounts UPSIDE DOWN, slide-in + drop-behind-beam.
 // (v1 snapshot: eero_cradle_v1.scad)
 //
@@ -47,10 +49,12 @@ catch  = 6.0;     // beam height above the lip plane
 beam_t = 6.0;     // beam depth (Y)
 
 /* ---------- wall windows ---------- */
-win_border = 13;  // solid frame left around each window
+win_border = 8;   // solid frame left around each window (smaller = bigger windows)
 
 /* ---------- ceiling screws ---------- */
 screw_d = 4.5;  screw_head_d = 9;  screw_inset = 14;
+drv_clear = 16;   // front screws: clearance from screw center to wall (straight driver)
+chamfer  = 1.2;   // uniform chamfer on the outer bottom edge
 
 /* ---------- derived ---------- */
 in_x  = base_x + 2*clr;    in_y  = base_y + 2*clr;    in_r  = base_r + clr;
@@ -110,9 +114,14 @@ module plate() {
     translate([0, 0, Ht - 1])
         difference() {
             linear_extrude(pt) rfront(out_x, out_y, out_r);
-            px = out_x/2 - screw_inset;  py = out_y/2 - screw_inset;
-            for (sx = [-1,1], sy = [-1,1])
-                translate([sx*px, sy*py, -0.1]) {
+            // back screws near the square back corners; front screws pulled in to
+            // clear the rounded front corners (else the hole overlaps the wall)
+            bx = out_x/2 - screw_inset;   by = out_y/2 - screw_inset;
+            fcx = out_x/2 - out_r;        fcy = out_y/2 - out_r;     // front arc centers
+            foff = in_r - drv_clear;                                 // pull in for straight driver access
+            fx = fcx + foff*0.7071;       fy = fcy + foff*0.7071;
+            for (s = [[bx, by], [-bx, by], [fx, -fy], [-fx, -fy]])
+                translate([s[0], s[1], -0.1]) {
                     cylinder(d = screw_d, h = pt + 0.2);
                     translate([0,0,pt-2.4]) cylinder(d1 = screw_d, d2 = screw_head_d, h = 2.5);
                 }
@@ -127,7 +136,25 @@ module beam() {
     translate([-out_x/2, yi, z_at_back]) cube([out_x, beam_t, catch]);
 }
 
-module cradle() { walls(); lips(); plate(); beam(); }
+// Envelope used to chamfer the outer bottom edge: full size above the chamfer,
+// tapering in by `chamfer` over its height at the very bottom (in the tilted frame).
+module chamfer_envelope() {
+    bz = lip0 - lip_t;                       // model bottom (pre-shear)
+    multmatrix(shear) union() {
+        translate([0, 0, bz + chamfer]) linear_extrude(2000) rfront(out_x, out_y, out_r);
+        hull() {
+            translate([0, 0, bz])           linear_extrude(0.02) rfront(out_x - 2*chamfer, out_y - 2*chamfer, out_r);
+            translate([0, 0, bz + chamfer]) linear_extrude(0.02) rfront(out_x, out_y, out_r);
+        }
+    }
+}
+
+module cradle() {
+    intersection() {
+        union() { walls(); lips(); plate(); beam(); }
+        chamfer_envelope();
+    }
+}
 
 // eero seated upside down (base near plate, dome through the angled lips)
 module eero_seated() { translate([0, 0, base_z]) scale([1, 1, -1]) eero_pro6(); }
