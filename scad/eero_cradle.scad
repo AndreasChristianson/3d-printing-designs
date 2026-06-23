@@ -1,6 +1,6 @@
-// eero_cradle.scad  -- v3
-// v3: front screws pulled inboard for straight driver access, bigger windows,
-//     1.2mm chamfer on the outer bottom edge, vertical sizing derived from measurements.
+// eero_cradle.scad  -- v4
+// v4: honeycomb perforations (pointy-top, self-supporting) replacing the big windows;
+//     countersink moved to the interior side. Full back bar kept (support it in the slicer).
 // Ceiling cradle for an eero Pro 6 — mounts UPSIDE DOWN, slide-in + drop-behind-beam.
 // (v1 snapshot: eero_cradle_v1.scad)
 //
@@ -49,7 +49,9 @@ catch  = 6.0;     // beam height above the lip plane
 beam_t = 6.0;     // beam depth (Y)
 
 /* ---------- wall windows ---------- */
-win_border = 8;   // solid frame left around each window (smaller = bigger windows)
+win_border = 8;   // solid frame band kept above the lips and below the plate
+hex_af     = 10;  // honeycomb opening (across flats)
+hex_wall   = 3;   // material between openings
 
 /* ---------- ceiling screws ---------- */
 screw_d = 4.5;  screw_head_d = 9;  screw_inset = 14;
@@ -78,14 +80,37 @@ module open_back()  { translate([0, y_open + 1000, 0]) cube([4000, 2000, 4000], 
 module below_tilt(z0) { multmatrix(shear) translate([0,0,z0-1000]) cube([6000,6000,2000], center = true); }
 
 // windows pierced through the three walls (above the lips, inset by win_border)
-module windows() {
+// pointy-top hexagon (vertex up/down -> self-supporting, no flat overhang)
+module hex() rotate(30) circle(r = hex_af/sqrt(3), $fn = 6);
+
+// a field of hexagons filling a W x H area (centered), honeycomb-packed
+module hex_field(W, H) {
+    hr = hex_af/sqrt(3);
+    px = hex_af + hex_wall;          // horizontal pitch
+    py = 1.5*hr + hex_wall*0.75;     // vertical (row) pitch
+    nx = ceil(W/px) + 1;  ny = ceil(H/py) + 1;
+    for (j = [-ny:ny], i = [-nx:nx])
+        translate([i*px + (j%2 ? px/2 : 0), j*py]) hex();
+}
+
+// honeycomb perforation, confined to the FLAT center of each wall (corners and the
+// top/bottom bands stay solid, so the lattice stays tied to the structure)
+module honeycomb() {
     z0 = lip0 + win_border;  z1 = Ht - win_border;  zc = (z0+z1)/2;  zh = z1 - z0;
-    // left & right (pierce X), around the straight side region
-    wy = (base_y - base_r*2) ;                 // straight side length
-    translate([0, 0, zc]) cube([4000, wy - win_border, zh], center = true);
-    // front (pierce Y)
-    wx = (base_x - base_r*2);
-    translate([0, -out_y/2, zc]) cube([wx - win_border, 4000, zh], center = true);
+    side_y  = base_y/2 - base_r - win_border;   // side-wall flat half-extent
+    front_x = base_x/2 - base_r - win_border;   // front-wall flat half-extent
+    union() {
+        // side walls (pierce X)
+        intersection() {
+            rotate([0,90,0]) linear_extrude(out_x + 20, center = true) hex_field(Ht*1.6, base_y);
+            translate([0, 0, zc]) cube([out_x + 40, 2*side_y, zh], center = true);
+        }
+        // front wall (pierce Y)
+        intersection() {
+            rotate([90,0,0]) linear_extrude(out_y + 20, center = true) hex_field(base_x, Ht*1.6);
+            translate([0, -out_y/2, zc]) cube([2*front_x, out_y + 40, zh], center = true);
+        }
+    }
 }
 
 /* ---------- parts ---------- */
@@ -94,7 +119,7 @@ module walls() {
         linear_extrude(Ht) difference() { rfront(out_x, out_y, out_r); rfront(in_x, in_y, in_r); }
         open_back();
         below_tilt(lip0);
-        windows();
+        honeycomb();
     }
 }
 
@@ -123,7 +148,9 @@ module plate() {
             for (s = [[bx, by], [-bx, by], [fx, -fy], [-fx, -fy]])
                 translate([s[0], s[1], -0.1]) {
                     cylinder(d = screw_d, h = pt + 0.2);
-                    translate([0,0,pt-2.4]) cylinder(d1 = screw_d, d2 = screw_head_d, h = 2.5);
+                    // countersink opens on the INTERIOR (room) side: head seats inside
+                    // the cradle, screw drives up into the boards above the ceiling
+                    cylinder(d1 = screw_head_d, d2 = screw_d, h = 2.6);
                 }
         }
 }
