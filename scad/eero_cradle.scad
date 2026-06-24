@@ -1,4 +1,8 @@
-// eero_cradle.scad  -- v4
+// eero_cradle.scad  -- v5
+// v5: +15mm clearance; lip is a thick 45-deg ramp (self-supporting) sitting flush on the
+//     lip plane; honeycomb rotated pointy-top on all walls; lip/bead cleared from the open
+//     back; beam moved flush to the back over the lip; central material-saving opening in
+//     the plate; output rotated 180 (plate-down) for printing.
 // v4: honeycomb perforations (pointy-top, self-supporting) replacing the big windows;
 //     countersink moved to the interior side. Full back bar kept (support it in the slicer).
 // Ceiling cradle for an eero Pro 6 — mounts UPSIDE DOWN, slide-in + drop-behind-beam.
@@ -35,10 +39,10 @@ k      = tan(tilt);
 clr     = 1.6;    // loose horizontal clearance around the base, per side
 wall_t  = 4.0;
 plate_t = 4.0;
-lip_w   = 7.0;    // lip reach inward (dome opening; eero seats on these)
-lip_t   = 3.0;
+lip_w   = 12.0;   // lip reach inward (dome opening; eero seats on these)
+lip_t   = lip_w + 2;   // thick enough that the 45-deg eero-rest ramp leaves solid material
 // --- vertical sizing DERIVED from the measured heights (so the eero fits) ---
-roomgap     = 3.0;  // vertical clearance: eero base to plate
+roomgap     = 18.0; // vertical clearance: base to plate (+15 so the domed top clears on insertion)
 seat_clr    = 1.0;  // lip plane sits this far below the eero's top edge
 back_margin = 2.0;  // keep the lowest (back) lip above z=0
 base_z = h_back + seat_clr + back_margin;              // eero base height above z=0
@@ -57,6 +61,9 @@ hex_wall   = 3;   // material between openings
 screw_d = 4.5;  screw_head_d = 9;  screw_inset = 14;
 drv_clear = 16;   // front screws: clearance from screw center to wall (straight driver)
 chamfer  = 1.2;   // uniform chamfer on the outer bottom edge
+
+/* ---------- central material-saving opening in the plate ---------- */
+open_x  = 86;   open_y = 96;   open_r = 18;   open_yc = 6;   // shifted back toward the deeper back screws
 
 /* ---------- derived ---------- */
 in_x  = base_x + 2*clr;    in_y  = base_y + 2*clr;    in_r  = base_r + clr;
@@ -77,6 +84,9 @@ module rfront(x, y, r) {
     }
 }
 module open_back()  { translate([0, y_open + 1000, 0]) cube([4000, 2000, 4000], center = true); }
+// clears all lip/bead from the back region (none of it is needed around the open
+// back); the side runs end cleanly at op_y/2, well forward of the opening
+module back_strip()  { translate([0, op_y/2 + 2000, 0]) cube([4000, 4000, 4000], center = true); }
 module below_tilt(z0) { multmatrix(shear) translate([0,0,z0-1000]) cube([6000,6000,2000], center = true); }
 
 // windows pierced through the three walls (above the lips, inset by win_border)
@@ -100,14 +110,14 @@ module honeycomb() {
     side_y  = base_y/2 - base_r - win_border;   // side-wall flat half-extent
     front_x = base_x/2 - base_r - win_border;   // front-wall flat half-extent
     union() {
-        // side walls (pierce X)
+        // side walls (pierce X) -- extra rotate(90) so the holes are pointy-top here too
         intersection() {
-            rotate([0,90,0]) linear_extrude(out_x + 20, center = true) hex_field(Ht*1.6, base_y);
+            rotate([0,90,0]) linear_extrude(out_x + 20, center = true) rotate([0,0,90]) hex_field(150, 150);
             translate([0, 0, zc]) cube([out_x + 40, 2*side_y, zh], center = true);
         }
         // front wall (pierce Y)
         intersection() {
-            rotate([90,0,0]) linear_extrude(out_y + 20, center = true) hex_field(base_x, Ht*1.6);
+            rotate([90,0,0]) linear_extrude(out_y + 20, center = true) hex_field(150, 150);
             translate([0, -out_y/2, zc]) cube([2*front_x, out_y + 40, zh], center = true);
         }
     }
@@ -128,9 +138,21 @@ module lips() {
         // span op..OUT and extrude up past lip0 so the lip merges solidly with
         // the walls (avoids a coincident-face split into a separate volume)
         multmatrix(shear)
-            translate([0, 0, lip0 - lip_t]) linear_extrude(lip_t + 1.5)
+            translate([0, 0, lip0]) linear_extrude(lip_t + 1.5)
                 difference() { rfront(out_x, out_y, out_r); rfront(op_x, op_y, op_r); }
         open_back();
+        back_strip();      // no lip across the open back
+        lip_ramp();        // make the eero-rest a 45 deg ramp (self-supporting in plate-down print)
+    }
+}
+
+// Cuts the lip's eero-rest face into a 45-deg ramp that rises from the inner edge
+// (op, at the lip plane lip0) up to the wall (in, lip0+lip_w). The lip sits ON the
+// lip plane (flush with the walls/beam) and the ramp is self-supporting plate-down.
+module lip_ramp() {
+    multmatrix(shear) hull() {
+        translate([0, 0, lip0 + lip_w]) linear_extrude(80) rfront(in_x, in_y, in_r);
+        translate([0, 0, lip0])         linear_extrude(80) rfront(op_x, op_y, op_r);
     }
 }
 
@@ -139,6 +161,8 @@ module plate() {
     translate([0, 0, Ht - 1])
         difference() {
             linear_extrude(pt) rfront(out_x, out_y, out_r);
+            // central opening to save material (inset to clear the screws)
+            translate([0, open_yc, -1]) linear_extrude(pt + 2) rrect(open_x, open_y, open_r);
             // back screws near the square back corners; front screws pulled in to
             // clear the rounded front corners (else the hole overlaps the wall)
             bx = out_x/2 - screw_inset;   by = out_y/2 - screw_inset;
@@ -158,15 +182,15 @@ module plate() {
 // Back beam across the square mouth (flush within the side walls), sitting just
 // above the (angled) lip plane at the back. The eero's back drops past it.
 module beam() {
-    yi = op_y/2;
-    z_at_back = lip0 - k*yi;                 // lip-plane height at the beam
+    yi = in_y/2 - beam_t;                    // flush with the open back
+    z_at_back = lip0 - k*yi;                 // sits on the (tilted) lip plane -> lower at the back
     translate([-out_x/2, yi, z_at_back]) cube([out_x, beam_t, catch]);
 }
 
 // Envelope used to chamfer the outer bottom edge: full size above the chamfer,
 // tapering in by `chamfer` over its height at the very bottom (in the tilted frame).
 module chamfer_envelope() {
-    bz = lip0 - lip_t;                       // model bottom (pre-shear)
+    bz = lip0;                               // model bottom (lip now sits on the lip plane)
     multmatrix(shear) union() {
         translate([0, 0, bz + chamfer]) linear_extrude(2000) rfront(out_x, out_y, out_r);
         hull() {
@@ -176,9 +200,27 @@ module chamfer_envelope() {
     }
 }
 
+// 3mm 45-deg fillet bead in the inner corner where the walls meet the plate
+// (reinforces that join). Excluded from the open back.
+module join_bead() {
+    b = 3;  zt = Ht - 1;                         // plate underside
+    difference() {
+        // square ring band in the inner corner ...
+        translate([0,0,zt-b]) linear_extrude(b)
+            difference() { rfront(in_x, in_y, in_r); rfront(in_x-2*b, in_y-2*b, max(in_r-b,1)); }
+        // ... minus a 45-deg cone, leaving the corner-filling fillet (hypotenuse faces in)
+        hull() {
+            translate([0,0,zt-b]) linear_extrude(0.02) rfront(in_x, in_y, in_r);
+            translate([0,0,zt])   linear_extrude(0.02) rfront(in_x-2*b, in_y-2*b, max(in_r-b,1));
+        }
+        open_back();
+        back_strip();      // no bead across the open back
+    }
+}
+
 module cradle() {
     intersection() {
-        union() { walls(); lips(); plate(); beam(); }
+        union() { walls(); lips(); plate(); beam(); join_bead(); }
         chamfer_envelope();
     }
 }
@@ -186,5 +228,6 @@ module cradle() {
 // eero seated upside down (base near plate, dome through the angled lips)
 module eero_seated() { translate([0, 0, base_z]) scale([1, 1, -1]) eero_pro6(); }
 
-cradle();
+// print orientation: plate flat on the bed (ceiling face down), opening up
+translate([0, 0, Ht + plate_t]) rotate([180, 0, 0]) cradle();
 // eero_seated();
