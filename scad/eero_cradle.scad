@@ -1,4 +1,10 @@
-// eero_cradle.scad  -- v5
+// eero_cradle.scad  -- v6
+// v6: hex windows extended along the side walls (side margin = top/bottom margin);
+//     back screw holes pulled in to match the front (straight driver access);
+//     lip & bead run flush to the open back as triangular side strips (back_extend),
+//     and the lip_ramp lower profile is oversized so the lip stays a single clean
+//     manifold (no coincident-face split); seat kept low (seat_rise 0) with the back
+//     beam raised +5mm (catch 11) to reach the lower-seated eero's back corner.
 // v5: +15mm clearance; lip is a thick 45-deg ramp (self-supporting) sitting flush on the
 //     lip plane; honeycomb rotated pointy-top on all walls; lip/bead cleared from the open
 //     back; beam moved flush to the back over the lip; central material-saving opening in
@@ -42,14 +48,15 @@ plate_t = 4.0;
 lip_w   = 12.0;   // lip reach inward (dome opening; eero seats on these)
 lip_t   = lip_w + 2;   // thick enough that the 45-deg eero-rest ramp leaves solid material
 // --- vertical sizing DERIVED from the measured heights (so the eero fits) ---
-roomgap     = 18.0; // vertical clearance: base to plate (+15 so the domed top clears on insertion)
+roomgap     = 18.0; // vertical clearance: base to plate (plate held fixed; eero lifts out the bottom)
 seat_clr    = 1.0;  // lip plane sits this far below the eero's top edge
 back_margin = 2.0;  // keep the lowest (back) lip above z=0
-base_z = h_back + seat_clr + back_margin;              // eero base height above z=0
-lip0   = base_z - ((h_front + h_back)/2 + seat_clr);   // lip plane height at y=0
+seat_rise   = 0.0;  // lift the lip plane + seated eero this far toward the base (plate held fixed)
+base_z = h_back + seat_clr + back_margin + seat_rise;  // eero base height above z=0
+lip0   = base_z - ((h_front + h_back)/2 + seat_clr);   // lip plane height at y=0 (rises with seat_rise)
 
 /* ---------- back beam ---------- */
-catch  = 6.0;     // beam height above the lip plane
+catch  = 11.0;    // beam height above the lip plane (v6: +5 to reach the lower-seated eero)
 beam_t = 6.0;     // beam depth (Y)
 
 /* ---------- wall windows ---------- */
@@ -84,9 +91,17 @@ module rfront(x, y, r) {
     }
 }
 module open_back()  { translate([0, y_open + 1000, 0]) cube([4000, 2000, 4000], center = true); }
-// clears all lip/bead from the back region (none of it is needed around the open
-// back); the side runs end cleanly at op_y/2, well forward of the opening
-module back_strip()  { translate([0, op_y/2 + 2000, 0]) cube([4000, 4000, 4000], center = true); }
+// rfront with its square back pushed straight out past the open back. Used as the
+// INNER cutout of the lip/bead annuli: the annulus then stays a constant-width side
+// strip at the back (no full-width block, so nothing bridges the opening) and its
+// ramp/fillet carves cleanly to the back edge -> triangular cross-section all the way
+// out instead of squaring off into a rectangle.
+module back_extend(x, y, r) {
+    union() {
+        rfront(x, y, r);
+        translate([0, y/2 + 300, 0]) square([x, 600], center = true);
+    }
+}
 module below_tilt(z0) { multmatrix(shear) translate([0,0,z0-1000]) cube([6000,6000,2000], center = true); }
 
 // windows pierced through the three walls (above the lips, inset by win_border)
@@ -103,22 +118,46 @@ module hex_field(W, H) {
         translate([i*px + (j%2 ? px/2 : 0), j*py]) hex();
 }
 
-// honeycomb perforation, confined to the FLAT center of each wall (corners and the
-// top/bottom bands stay solid, so the lattice stays tied to the structure)
+// Double-wedge masks that split the rounded corners along the 45-deg diagonal so the
+// X-pierced (side) and Y-pierced (front) fields never overlap the same corner material
+// (overlap there would cut the lattice into disconnected fragments).
+// (trapezoids sharing a real edge through the center -> manifold; a tiny apex
+//  width d keeps the two wedges joined instead of touching at a single point)
+module xdom() {   // |x| >= |y|
+    s = 4000;  d = 0.5;
+    linear_extrude(8000, center = true) {
+        polygon([[0,-d], [ s,-s], [ s, s], [0, d]]);
+        polygon([[0, d], [-s, s], [-s,-s], [0,-d]]);
+    }
+}
+module ydom() {   // |y| >= |x|
+    s = 4000;  d = 0.5;
+    linear_extrude(8000, center = true) {
+        polygon([[-d,0], [-s, s], [ s, s], [d,0]]);
+        polygon([[ d,0], [ s,-s], [-s,-s], [-d,0]]);
+    }
+}
+
+// honeycomb perforation. The top/bottom bands (win_border) stay solid; the field now
+// runs the full LENGTH of each flat wall and across the corners, leaving only a
+// win_border margin from the side edges (matching the top/bottom margin). Corners are
+// split at the 45-deg diagonal between the side (X) and front (Y) fields.
 module honeycomb() {
     z0 = lip0 + win_border;  z1 = Ht - win_border;  zc = (z0+z1)/2;  zh = z1 - z0;
-    side_y  = base_y/2 - base_r - win_border;   // side-wall flat half-extent
-    front_x = base_x/2 - base_r - win_border;   // front-wall flat half-extent
+    side_y  = base_y/2 - win_border;   // win_border margin from the side edges
+    front_x = base_x/2 - win_border;
     union() {
         // side walls (pierce X) -- extra rotate(90) so the holes are pointy-top here too
         intersection() {
             rotate([0,90,0]) linear_extrude(out_x + 20, center = true) rotate([0,0,90]) hex_field(150, 150);
             translate([0, 0, zc]) cube([out_x + 40, 2*side_y, zh], center = true);
+            xdom();
         }
         // front wall (pierce Y)
         intersection() {
             rotate([90,0,0]) linear_extrude(out_y + 20, center = true) hex_field(150, 150);
             translate([0, -out_y/2, zc]) cube([2*front_x, out_y + 40, zh], center = true);
+            ydom();
         }
     }
 }
@@ -139,20 +178,26 @@ module lips() {
         // the walls (avoids a coincident-face split into a separate volume)
         multmatrix(shear)
             translate([0, 0, lip0]) linear_extrude(lip_t + 1.5)
-                difference() { rfront(out_x, out_y, out_r); rfront(op_x, op_y, op_r); }
-        open_back();
-        back_strip();      // no lip across the open back
-        lip_ramp();        // make the eero-rest a 45 deg ramp (self-supporting in plate-down print)
+                difference() { rfront(out_x, out_y, out_r); back_extend(op_x, op_y, op_r); }
+        open_back();          // wall lips run flush to the back edge as constant-width
+                              // side strips (back_extend keeps the opening clear)
+        lip_ramp();           // make the eero-rest a 45 deg ramp (self-supporting in plate-down print)
     }
 }
 
 // Cuts the lip's eero-rest face into a 45-deg ramp that rises from the inner edge
 // (op, at the lip plane lip0) up to the wall (in, lip0+lip_w). The lip sits ON the
 // lip plane (flush with the walls/beam) and the ramp is self-supporting plate-down.
+// The lower profile is oversized by `rmp_eps` past the lip body's inner cut (also
+// back_extend(op,...)) so the ramp slices cleanly THROUGH that face rather than
+// landing coincident with it -- a coincident face splits the lip into a second
+// CGAL volume (non-manifold), which is what the back_extend change introduced.
 module lip_ramp() {
+    rmp_eps = 0.6;
     multmatrix(shear) hull() {
         translate([0, 0, lip0 + lip_w]) linear_extrude(80) rfront(in_x, in_y, in_r);
-        translate([0, 0, lip0])         linear_extrude(80) rfront(op_x, op_y, op_r);
+        translate([0, 0, lip0])         linear_extrude(80)
+            back_extend(op_x + 2*rmp_eps, op_y + 2*rmp_eps, op_r + rmp_eps);
     }
 }
 
@@ -163,13 +208,13 @@ module plate() {
             linear_extrude(pt) rfront(out_x, out_y, out_r);
             // central opening to save material (inset to clear the screws)
             translate([0, open_yc, -1]) linear_extrude(pt + 2) rrect(open_x, open_y, open_r);
-            // back screws near the square back corners; front screws pulled in to
-            // clear the rounded front corners (else the hole overlaps the wall)
-            bx = out_x/2 - screw_inset;   by = out_y/2 - screw_inset;
+            // front screws pulled in to clear the rounded front corners (else the hole
+            // overlaps the wall); back screws now use the SAME inset (symmetric, away
+            // from the side walls so a straight driver reaches all four)
             fcx = out_x/2 - out_r;        fcy = out_y/2 - out_r;     // front arc centers
             foff = in_r - drv_clear;                                 // pull in for straight driver access
             fx = fcx + foff*0.7071;       fy = fcy + foff*0.7071;
-            for (s = [[bx, by], [-bx, by], [fx, -fy], [-fx, -fy]])
+            for (s = [[fx, fy], [-fx, fy], [fx, -fy], [-fx, -fy]])
                 translate([s[0], s[1], -0.1]) {
                     cylinder(d = screw_d, h = pt + 0.2);
                     // countersink opens on the INTERIOR (room) side: head seats inside
@@ -179,12 +224,14 @@ module plate() {
         }
 }
 
-// Back beam across the square mouth (flush within the side walls), sitting just
-// above the (angled) lip plane at the back. The eero's back drops past it.
+// Back beam across the square mouth (flush within the side walls). Built on the
+// SAME sheared lip plane as the lips, so its underside matches the lip exactly and
+// the two merge cleanly at the back corners (no flat-vs-tilted step). The eero's
+// back drops past it.
 module beam() {
     yi = in_y/2 - beam_t;                    // flush with the open back
-    z_at_back = lip0 - k*yi;                 // sits on the (tilted) lip plane -> lower at the back
-    translate([-out_x/2, yi, z_at_back]) cube([out_x, beam_t, catch]);
+    multmatrix(shear)
+        translate([-out_x/2, yi, lip0]) cube([out_x, beam_t, catch]);
 }
 
 // Envelope used to chamfer the outer bottom edge: full size above the chamfer,
@@ -205,16 +252,17 @@ module chamfer_envelope() {
 module join_bead() {
     b = 3;  zt = Ht - 1;                         // plate underside
     difference() {
-        // square ring band in the inner corner ...
+        // square ring band in the inner corner (inner cutout extended past the back
+        // so the band stays a constant-width side strip there, not a full block) ...
         translate([0,0,zt-b]) linear_extrude(b)
-            difference() { rfront(in_x, in_y, in_r); rfront(in_x-2*b, in_y-2*b, max(in_r-b,1)); }
+            difference() { rfront(in_x, in_y, in_r); back_extend(in_x-2*b, in_y-2*b, max(in_r-b,1)); }
         // ... minus a 45-deg cone, leaving the corner-filling fillet (hypotenuse faces in)
         hull() {
             translate([0,0,zt-b]) linear_extrude(0.02) rfront(in_x, in_y, in_r);
-            translate([0,0,zt])   linear_extrude(0.02) rfront(in_x-2*b, in_y-2*b, max(in_r-b,1));
+            translate([0,0,zt])   linear_extrude(0.02) back_extend(in_x-2*b, in_y-2*b, max(in_r-b,1));
         }
-        open_back();
-        back_strip();      // no bead across the open back
+        open_back();             // wall beads run flush to the back edge as constant-
+                                 // width side strips (back_extend keeps the opening clear)
     }
 }
 
