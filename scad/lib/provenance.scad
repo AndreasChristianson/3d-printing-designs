@@ -40,7 +40,7 @@
 // pattern in the repo (or one obvious one): fewer, bigger characters. Set it
 // for the whole file, or per tag with provenance(..., fields = "sha").
 
-prov_repo  = "github.com/AndreasChristianson/3d-printing";
+prov_repo  = "github.com/AndreasChristianson/3d-printing-designs";
 scad_path  = "untagged.scad";   // set by render.sh
 git_sha    = "nosha";           // set by render.sh; a trailing + means dirty
 

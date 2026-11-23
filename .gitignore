@@ -1,0 +1,10 @@
+# Generated renders from scad/ sources (the .scad files are the source of truth).
+# Scoped to scad/ so the git-LFS model library under models/ stays tracked.
+scad/**/*.stl
+scad/**/*.png
+
+.DS_Store
+*.swp
+*~
+.idea/
+.vscode/
