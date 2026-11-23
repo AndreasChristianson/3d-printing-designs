@@ -19,13 +19,14 @@
 // Origin: the rail's top inner edge (inner face at x = 0, top face at z = 0;
 // the rail is x -20..0, z -20..0, its top slot and the glass at x = -10).
 //
-// part = "holder" (in place) | "print" (on its side, y up: every wall is
-//        vertical; only the cutout's top edge bridges, across ~28 mm)
+// part = "holder" (in place) | "print" (on its end, y up, standing on the
+//        solid end plate: every wall is vertical; only the cutout's top edge
+//        bridges, across ~28 mm)
 //        | "test" (the panel alone, flat, to check the snap and the
 //        cutout) | "asm" (the holder, a meter stand-in, the rail and glass)
 //
-// No provenance tag: printed on its side, the only bed face is the part's end,
-// a few mm thick; no face has the ~48 x 10 mm a SHA needs at 3 lines.
+// No provenance tag: the bed face (the end plate) is ~13 mm across and the
+// rest print vertical; a SHA needs ~41 x 10 mm at 3 lines.
 
 part = "holder";
 
@@ -39,7 +40,9 @@ bezel_t = 2.0;    // bezel thickness in front of the panel     ESTIMATE
 // --- Panel ---
 cut_fit = 0.3;    // cutout over the body, total
 panel_t = 2.0;    // the clip teeth grip this
-rim     = 4.0;    // panel around the cutout
+rim     = 4.0;    // panel above and below the cutout
+rim_end = 6.0;    // panel past the cutout's ends: room for the clips to
+                  //   stick out behind the panel, clear of the end walls
 
 // --- Rail / glass ---
 rail    = 20;
@@ -51,7 +54,7 @@ m3_d    = 3.4;
 // --- Holder ---
 floor_t = 3;      // shelf over the rail top; the cutout starts at its top
 mount_t = 4;      // plate on the rail's inner face
-gusset_t = 3;
+gusset_t = 3;     // the end plate (-y, the bed face) and the gusset (+y)
 gusset_h = 18;
 
 // --- Derived ---
@@ -59,9 +62,10 @@ glass_in = -rail / 2 + glass_t / 2;           // glass inner face
 px  = glass_in + glass_gap + bezel_t;         // panel front face
 cw  = body_w + cut_fit;
 ch  = body_h + cut_fit;
-pw  = cw + 2 * rim;                           // panel / holder width (y)
+pw  = cw + 2 * rim_end;                       // panel / holder width (y)
 cz0 = floor_t;                                // cutout bottom
 ph  = cz0 + ch + rim;                         // panel top
+end_x = max(mount_t, px + tot_d - bezel_t);   // end plate runs back to the body's back
 assert(px + panel_t <= 0, "panel would sit past the rail's inner face");
 
 module holder() {
@@ -73,13 +77,17 @@ module holder() {
             translate([px, -pw / 2, 0]) cube([mount_t - px, pw, floor_t]);
             // plate on the inner face
             translate([0, -pw / 2, -rail + 1]) cube([mount_t, pw, rail - 1 + floor_t]);
-            // gussets at the ends, outside the meter body
-            for (sy = [-1, 1])
-                translate([0, sy * (pw / 2 - gusset_t / 2), 0]) rotate([90, 0, 0])
-                    linear_extrude(gusset_t, center = true)
-                        polygon([[px + panel_t - 0.01, floor_t - 0.01],
-                                 [px + panel_t - 0.01, floor_t + gusset_h],
-                                 [mount_t, floor_t - 0.01]]);
+            // -y end: a solid end plate over the whole profile (bar the rail
+            // corner), the bed face when printed on end
+            // (rotate([90, 0, 0]) extrudes toward -y)
+            translate([0, -pw / 2 + gusset_t, 0]) rotate([90, 0, 0])
+                linear_extrude(gusset_t, convexity = 4) profile_2d();
+            // +y end: a gusset (a solid cap would print as an overhang)
+            translate([0, pw / 2 - gusset_t / 2, 0]) rotate([90, 0, 0])
+                linear_extrude(gusset_t, center = true)
+                    polygon([[px + panel_t - 0.01, floor_t - 0.01],
+                             [px + panel_t - 0.01, floor_t + gusset_h],
+                             [mount_t, floor_t - 0.01]]);
         }
         // cutout for the body
         translate([px - 1, -cw / 2, cz0]) cube([panel_t + 2, cw, ch]);
@@ -87,6 +95,13 @@ module holder() {
         for (sy = [-1, 1]) translate([-1, sy * bolt_dy, -rail / 2])
             rotate([0, 90, 0]) cylinder(d = m3_d, h = mount_t + 2, $fn = 24);
     }
+}
+
+// The end plate's outline in xz: panel to the body's back above the rail,
+// the mount plate below it.
+module profile_2d() {
+    translate([px, 0]) square([end_x - px, ph]);
+    translate([0, -rail + 1]) square([mount_t, rail - 1 + floor_t]);
 }
 
 module meter() {   // stand-in, as fitted
@@ -115,4 +130,4 @@ else if (part == "test")
         cube([pw, ch + 2 * rim, panel_t]);
         translate([rim, rim, -1]) cube([cw, ch, panel_t + 2]);
     }
-else { holder(); meter(); rail_and_glass(); }
+else if (part == "asm") { holder(); meter(); rail_and_glass(); }
