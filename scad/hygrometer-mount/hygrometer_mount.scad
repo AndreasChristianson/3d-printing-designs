@@ -3,10 +3,11 @@
 // inside the BoxTurtle enclosure, low on a SIDE rail, reading out through the
 // side glass.
 //
-// The meter is a panel-mount unit: the listing's 1.87 x 1.12 in is the BODY,
-// and a thin bezel lip overhangs it. The ratchet clip on its end(s) has its
-// teeth just behind the bezel, so the meter pushes into a rectangular cutout
-// in a thin panel and the teeth grip the panel's back face.
+// The meter is a panel-mount unit: a body with a thin bezel lip overhanging
+// it. (The listing's 1.87 in is the BEZEL, not the body; calipers below.)
+// Two bars stand proud of each side of the body, just behind the bezel. The
+// meter pushes into a body-sized cutout in a thin panel, and the bars squeeze
+// through and catch the panel's back face.
 //
 // The glass sits in the rail's top (vertical-facing) slot, so the holder
 // bolts to the rail's INWARD-facing slot with 2x M3 into 2020 T-nuts, heads
@@ -23,8 +24,8 @@
 //
 // part = "holder" (in place) | "print" (flat on its back, x = back_x down:
 //        every wall runs front to back, so it prints vertical; the cutout
-//        is a straight tunnel; the only bridges are the clip pockets' 3 mm
-//        roofs) | "test" (the panel alone, flat, to check the snap and the
+//        is a straight tunnel, stepping in ~1 mm at the panel; no
+//        bridges) | "test" (the panel alone, flat, to check the snap and the
 //        cutout) | "asm" (the holder, a meter stand-in, the rail and glass)
 //
 // Provenance: SHA inlaid in the back (the bed face) across the mount plate,
@@ -32,20 +33,27 @@
 
 part = "holder";
 
-// --- Meter (from the listing's dimension photo: confirm with calipers) ---
-body_w  = 47.5;   // 1.87 in, along the rail
-body_h  = 28.4;   // 1.12 in
-tot_d   = 14.5;   // 0.57 in, bezel face to body back
-bezel_o = 1.5;    // bezel overhang past the body, each side   ESTIMATE
+// --- Meter (calipers, 2026-11-24, unless marked ESTIMATE) ---
+body_w  = 44.4;   // along the rail
+body_h  = 25.1;
+bezel_w = 47.5;   // the listing's 1.87 in
+bezel_h = 27.9;
+tot_d   = 14.5;   // 0.57 in, bezel face to body back          (listing)
+bar_w   = 45.4;   // body across its retaining bars
+bar_h   = 26.5;
+// The bars are friction ribs, front to back, two per side. Their centres,
+// from the nearest corner (from photos, ~0.5 mm):
+rib_side = 3.5;   // on the long (top/bottom) faces
+rib_end  = 4.5;   // on the short end faces
+rib_notch = 3.0;  // notch width in the cutout, over a ~1 mm rib
 bezel_t = 2.0;    // bezel thickness in front of the panel     ESTIMATE
-clip_h  = 10;     // clip arm height (z), centred on the end   ESTIMATE
-clip_d  = 3;      // room for the clip past the body's end     ESTIMATE
 
 // --- Panel / frame ---
-cut_fit = 0.3;    // cutout over the body, total
-panel_t = 2.0;    // the clip teeth grip this
+cut_fit = 0.5;    // cutout over the body, total (0.3 printed a little tight)
+bar_fit = 1.0;    // tunnel behind the panel over the bars, total
+panel_t = 2.0;    // the bars catch this                       ESTIMATE
 rim     = 4.0;    // frame above the cutout
-rim_end = 6.0;    // frame past the cutout's ends (holds the clip pockets)
+rim_end = 6.0;    // frame past the cutout's ends
 
 // --- Rail / glass ---
 rail    = 20;
@@ -75,6 +83,19 @@ include <../lib/provenance.scad>
 prov_mode   = "inlay";
 prov_fields = "sha";
 
+// Panel cutout, centred: x along the rail (width), y up (height).
+module cutout_2d() {
+    square([cw, ch], center = true);
+    nw = bar_w + bar_fit;   // notch floors clear the ribs
+    nh = bar_h + bar_fit;
+    for (s = [-1, 1]) {
+        // ribs on the long faces
+        translate([s * (body_w / 2 - rib_side), 0]) square([rib_notch, nh], center = true);
+        // ribs on the short ends
+        translate([0, s * (body_h / 2 - rib_end)]) square([nw, rib_notch], center = true);
+    }
+}
+
 module holder() {
     difference() {
         union() {
@@ -83,13 +104,12 @@ module holder() {
             // mount plate on the rail's inner face, back flush with the frame's
             translate([0, -pw / 2, -rail + 1]) cube([back_x, pw, rail - 1 + 0.01]);
         }
-        // tunnel for the body
-        translate([px - 1, -cw / 2, cz0]) cube([back_x - px + 2, cw, ch]);
-        // clip pockets in the end walls, behind the panel, open at the back
-        for (sy = [-1, 1])
-            translate([px + panel_t, sy > 0 ? cw / 2 - 0.01 : -cw / 2 - clip_d,
-                       cz0 + (ch - clip_h) / 2])
-                cube([back_x - px, clip_d + 0.01, clip_h]);
+        // cutout through the panel, sized to the body, notched for the ribs
+        translate([px - 1, 0, cz0 + ch / 2]) rotate([90, 0, 90])
+            linear_extrude(back_x - px + 2) cutout_2d();
+        // behind the panel, clear of the bars so only the panel holds them
+        translate([px + panel_t, -(bar_w + bar_fit) / 2, cz0 + ch / 2 - (bar_h + bar_fit) / 2])
+            cube([back_x - px - panel_t + 1, bar_w + bar_fit, bar_h + bar_fit]);
         // M3 through the plate into the inner slot's T-nuts, heads in
         // counterbores from the back
         for (sy = [-1, 1]) translate([0, sy * bolt_dy, -rail / 2]) rotate([0, 90, 0]) {
@@ -110,8 +130,8 @@ module tag() {
 
 module meter() {   // stand-in, as fitted
     color("dimgray") {
-        translate([px - bezel_t, -(body_w / 2 + bezel_o), cz0 + cut_fit / 2 - bezel_o])
-            cube([bezel_t, body_w + 2 * bezel_o, body_h + 2 * bezel_o]);
+        translate([px - bezel_t, -bezel_w / 2, cz0 + cut_fit / 2 - (bezel_h - body_h) / 2])
+            cube([bezel_t, bezel_w, bezel_h]);
         translate([px, -body_w / 2, cz0 + cut_fit / 2])
             cube([tot_d - bezel_t, body_w, body_h]);
     }
@@ -135,6 +155,6 @@ else if (part == "print")
 else if (part == "test")
     difference() {
         cube([pw, ch + 2 * rim, panel_t]);
-        translate([rim_end, rim, -1]) cube([cw, ch, panel_t + 2]);
+        translate([pw / 2, rim + ch / 2, -1]) linear_extrude(panel_t + 2) cutout_2d();
     }
 else if (part == "asm") { holder(); meter(); rail_and_glass(); }
