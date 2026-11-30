@@ -193,12 +193,8 @@ ins_d    = 5.2;    // bore for an M4 heat-set, 6 OD x 6 long (0.8 under
                    //   the OD, like m3_ins_d for the 5 OD M3s)
 ins_l    = 6;      // insert length; the bore is 1 deeper
 m4_d     = 4.5;    // screw clearance past the insert
-ins_pad  = 11;     // pad / boss diameter around each insert
-ins_cap  = 1;      // pad left above the channel hole's bore
+ins_pad  = 11;     // room round each insert (the wing's end)
 
-// The channel's clear span (y), between the side walls.
-xg_ch = [xg_yc + 2 * t, xg_yc + width - 2 * t];
-function xg_in_channel(p) = p[1] > xg_ch[0] && p[1] < xg_ch[1];
 
 // The flange's outline: across the chain and on to its far edge, and the
 // wing past the chain's wing-side face, corner chamfered.
@@ -239,9 +235,6 @@ module xg_support() {
 }
 
 module x_bottom() {
-    // the inserts' bores, from the gantry face; a pad in the channel only
-    // if the spacer doesn't already hold the middle one's
-    pad_h = ins_l + 1 + ins_cap - xg_drop;   // channel pad thickness
     difference() {
         union() {
             translate([0, 0, -xg_drop]) linear_extrude(xg_drop + 0.01) xg_footprint();
@@ -258,28 +251,14 @@ module x_bottom() {
             // flange: the floor across the chain out to the pin's nose, and
             // the wing
             linear_extrude(xg_floor) xg_footprint();
-            for (p = xg_holes) translate([p[0], p[1], 0])
-                if (xg_in_channel(p)) {
-                    if (pad_h > 0)
-                    // a low pad in the channel
-                    cylinder(d = ins_pad, h = pad_h, $fn = 48);
-                } else
-                    // at a wall: a full-height boss, kept out of the channel
-                    difference() {
-                        union() {
-                            cylinder(d = ins_pad, h = height - edge_c, $fn = 48);
-                            translate([0, 0, height - edge_c])
-                                cylinder(d1 = ins_pad, d2 = ins_pad - 2 * edge_c, h = edge_c, $fn = 48);
-                        }
-                        translate([-ins_pad, xg_ch[0] - p[1], -1])
-                            cube([2 * ins_pad, xg_ch[1] - xg_ch[0], height + 2]);
-                    }
         }
-        // M4 heat-set from the gantry face, screw clearance on through the
-        // top (into the channel for the middle one): any screw length fits
+        // M4 heat-sets from the gantry face, all in the spacer; screw
+        // clearance on up to the floor's top (into the channel for the
+        // middle one), so screws reach up to xg_drop + xg_floor past the
+        // gantry
         for (p = xg_holes) translate([p[0], p[1], -xg_drop]) {
             translate([0, 0, -1]) cylinder(d = ins_d, h = ins_l + 1 + 1, $fn = 40);
-            translate([0, 0, ins_l]) cylinder(d = m4_d, h = xg_drop + height + 1, $fn = 32);
+            translate([0, 0, ins_l]) cylinder(d = m4_d, h = xg_drop + xg_floor - ins_l + 0.01, $fn = 32);
         }
     }
 }
