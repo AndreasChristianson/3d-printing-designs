@@ -304,9 +304,10 @@ xt_cb     = [6.0, 2];    // counterbore (d, depth), from the top face
 xt_arm    = [13, 5];     // arm (width X, thickness Z): 10.5 on the old
                          //   one, widened so the tag's SHA fits (needs 10)
 xt_fillet = 5;           // foot-to-arm fillets
-xt_y0     = 41.75;       // the old chain's near edge: the near hanger's
-                         //   outside face (the extra width goes to +Y,
-                         //   away from the toolhead)
+xt_y0     = 30.75;       // the near hanger's outside face (the extra width
+                         //   goes to +Y, away from the toolhead). The old
+                         //   chain's near edge was 41.75: it flexed to take
+                         //   up the slack, the stiffer chain drags, so 11 in
 xt_hang   = 4;           // hanger thickness (Y), outside each side plate
 xt_drop   = 12;          // arm's underside to the pivot (old 10.5: a link
                          //   straight out sideways, half-height 11, hit it)
