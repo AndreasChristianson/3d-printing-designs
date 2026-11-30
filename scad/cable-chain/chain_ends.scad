@@ -210,6 +210,34 @@ module xg_footprint() {
         [xg_wall1, xg_yc + 0.01]]);
 }
 
+// 45 deg fill under the side plates where they run on past the spacer
+// (from xg_x1 to the pin's nose), so it prints without supports, gantry
+// face down. Its face rises from the spacer's edge at the bed. In the outer
+// layer it stops at z = 0, short of the neighbor's straight-ish swing by
+// gap; in the inner layer it carries on up under the nose until the nose's
+// underside is steeper than 45 deg itself (z ~7).
+module xg_support() {
+    x_top = xg_x1 + xg_drop;   // where the face reaches z = 0
+    // where the face leaves the nose (the upper root of
+    // (c + z)^2 + (z - h)^2 = nose_r^2, c = x_top - pitch)
+    c = x_top - pitch;
+    z_cap = (2 * h - 2 * c + sqrt(pow(2 * c - 2 * h, 2)
+             - 8 * (c * c + h * h - nose_r * nose_r))) / 4;
+    both_sides() {
+        slab(0, t) difference() {
+            polygon([[xg_x1 - 1, -xg_drop], [xg_x1, -xg_drop],
+                      [x_top, 0.01], [xg_x1 - 1, 0.01]]);
+            translate([pitch, h]) {
+                offset(delta = gap) nose();
+                sweep(-flat_stop + 1, -flat_stop - 3, 4)
+                    offset(delta = gap) rear_body(pitch + 10);
+            }
+        }
+        slab(t, 2 * t) polygon([[xg_x1 - 1, -xg_drop], [xg_x1, -xg_drop],
+                                [x_top + z_cap, z_cap], [xg_x1 - 1, z_cap]]);
+    }
+}
+
 module x_bottom() {
     // the inserts' bores, from the gantry face; a pad in the channel only
     // if the spacer doesn't already hold the middle one's
@@ -217,6 +245,7 @@ module x_bottom() {
     difference() {
         union() {
             translate([0, 0, -xg_drop]) linear_extrude(xg_drop + 0.01) xg_footprint();
+            translate([0, xg_yc, 0]) xg_support();
             translate([0, xg_yc, 0]) {
                 link_plates(xg_wall1 - 0.01, pitch + nose_r + 1, rigid = true);
                 // side walls back to the flange's end, full height, outside
