@@ -159,6 +159,11 @@ module plate_end_print() {
 // The old "chain tower mount v8" (a 150% chain's hole end on a flange):
 // the flange's face is flush with the chain's inside-of-bend face and
 // screws up under the gantry; M4s come down through the gantry into it.
+// This one adds a spacer, xg_drop thick, between the flange and the
+// gantry, so the pivot hangs xg_drop lower: as the chain rolls, its U
+// stands up to 86 mm tall outside (64 pivot to pivot, at 30/60/60/30), not
+// the 78 of a fold with both runs flat (60/60/60), and the toolhead's
+// pivot is 84 above. The inserts and the tag are in the spacer's face.
 // Its 3 holes, from its pivot, back along the chain (away from the
 // toolhead) and across from the old chain's wing-side edge (+ = away from
 // the wing):
@@ -168,7 +173,7 @@ module plate_end_print() {
 // The old chain was 25.5 wide outside; its far face sat 5 in from the
 // flange's far edge (the gantry's edge side). That gap is kept: the new
 // chain's far face stays put and its extra width goes toward the wing.
-// In this frame (z = 0 against the gantry, y = 0 the old chain's wing-side
+// In this frame (z = 0 the flange's face, y = 0 the old chain's wing-side
 // edge, pivot at x = pitch) the holes are at x = pitch - those; the chain
 // itself spans y = xg_yc .. xg_yc + width.
 xg_holes = [[pitch - 27.37, -20.5], [pitch - 22.87, 3.5], [pitch - 27.37, 23.5]];
@@ -180,6 +185,7 @@ xg_x0    = pitch - 38.9;   // the flange's back end, as on the old part
 xg_wing  = -27.5;          // the wing's edge (y)
 xg_floor = 4;              // flange thickness (= bar_t: flush with the links' bars)
 xg_x1    = pitch - nose_r - 1;   // floor ends short of the neighbor's nose
+xg_drop  = 12;             // spacer: gantry face at z = -xg_drop
 xg_wall1 = 14;             // the side walls are plain boxes up to here,
                            //   then the link's plates
 // M4 heat-set inserts, pressed in from the gantry face (on the bed)
@@ -194,10 +200,23 @@ ins_cap  = 1;      // pad left above the channel hole's bore
 xg_ch = [xg_yc + 2 * t, xg_yc + width - 2 * t];
 function xg_in_channel(p) = p[1] > xg_ch[0] && p[1] < xg_ch[1];
 
+// The flange's outline: across the chain and on to its far edge, and the
+// wing past the chain's wing-side face, corner chamfered.
+module xg_footprint() {
+    translate([xg_x0, xg_yc]) square([xg_x1 - xg_x0, xg_edge - xg_yc]);
+    polygon([
+        [xg_x0, xg_yc + 0.01], [xg_x0, xg_wing + 3], [xg_x0 + 3, xg_wing],
+        [xg_holes[0][0] + ins_pad / 2 + 2, xg_wing],
+        [xg_wall1, xg_yc + 0.01]]);
+}
+
 module x_bottom() {
-    pad_h = ins_l + 1 + ins_cap;   // channel pad thickness
+    // the inserts' bores, from the gantry face; a pad in the channel only
+    // if the spacer doesn't already hold the middle one's
+    pad_h = ins_l + 1 + ins_cap - xg_drop;   // channel pad thickness
     difference() {
         union() {
+            translate([0, 0, -xg_drop]) linear_extrude(xg_drop + 0.01) xg_footprint();
             translate([0, xg_yc, 0]) {
                 link_plates(xg_wall1 - 0.01, pitch + nose_r + 1, rigid = true);
                 // side walls back to the flange's end, full height, outside
@@ -208,18 +227,14 @@ module x_bottom() {
                 }
             }
             // flange: the floor across the chain out to the pin's nose, and
-            // on past the chain's far face to the flange's far edge
-            translate([xg_x0, xg_yc, 0]) cube([xg_x1 - xg_x0, xg_edge - xg_yc, xg_floor]);
-            // the wing past the chain's wing-side face, corner chamfered
-            linear_extrude(xg_floor) polygon([
-                [xg_x0, xg_yc + 0.01], [xg_x0, xg_wing + 3], [xg_x0 + 3, xg_wing],
-                [xg_holes[0][0] + ins_pad / 2 + 2, xg_wing],
-                [xg_wall1, xg_yc + 0.01]]);
+            // the wing
+            linear_extrude(xg_floor) xg_footprint();
             for (p = xg_holes) translate([p[0], p[1], 0])
-                if (xg_in_channel(p))
+                if (xg_in_channel(p)) {
+                    if (pad_h > 0)
                     // a low pad in the channel
                     cylinder(d = ins_pad, h = pad_h, $fn = 48);
-                else
+                } else
                     // at a wall: a full-height boss, kept out of the channel
                     difference() {
                         union() {
@@ -233,9 +248,9 @@ module x_bottom() {
         }
         // M4 heat-set from the gantry face, screw clearance on through the
         // top (into the channel for the middle one): any screw length fits
-        for (p = xg_holes) translate([p[0], p[1], 0]) {
+        for (p = xg_holes) translate([p[0], p[1], -xg_drop]) {
             translate([0, 0, -1]) cylinder(d = ins_d, h = ins_l + 1 + 1, $fn = 40);
-            translate([0, 0, ins_l]) cylinder(d = m4_d, h = height + 1, $fn = 32);
+            translate([0, 0, ins_l]) cylinder(d = m4_d, h = xg_drop + height + 1, $fn = 32);
         }
     }
 }
@@ -246,11 +261,13 @@ module x_bottom() {
 module x_bottom_tag() {
     x1 = xg_x1 - 0.3;
     x0 = x1 - 10.5;
-    translate([(x0 + x1) / 2, (xg_yc + xg_edge) / 2, 0]) rotate([180, 0, 0]) rotate([0, 0, 90])
+    translate([(x0 + x1) / 2, (xg_yc + xg_edge) / 2, -xg_drop]) rotate([180, 0, 0]) rotate([0, 0, 90])
         provenance(w = xg_edge - xg_yc - 2, h = x1 - x0, mode = "inlay", fields = "sha");
 }
 // As printed: the gantry face on the bed.
-module x_bottom_print() { with_provenance() { x_bottom(); x_bottom_tag(); } }
+module x_bottom_print() {
+    translate([0, 0, xg_drop]) with_provenance() { x_bottom(); x_bottom_tag(); }
+}
 
 // ---------- X chain, toolhead end (hole end) ----------
 
