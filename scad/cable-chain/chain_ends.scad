@@ -291,10 +291,11 @@ module x_bottom_print() {
 // from the arm. Nothing of the neighbor link is outside its side plates, so
 // the hangers can be any shape; the neighbor sweeps everything within its
 // half-height (11) of the pivot, so the arm has to stay out of that on
-// the whole swing. The swing is 180 deg about xt_c, so the arm sits up and
-// to the -X side of the pivot. Needed on the printer: from a little -X of
-// straight down (at max X) to straight out +X (at min X); 180 about 40 deg
-// gives 40 deg spare either way, to change the chain's length.
+// the whole swing. The swing is 180 deg about xt_c. Needed on the printer:
+// from a little -X of straight down (at max X) to straight out +X (at min
+// X). The pivot hangs straight down from the arm, so the swing is centred
+// on straight down (xt_c = 0): out to horizontal either way, with the arm
+// xt_drop (> 11) above the pivot, and no spare past straight out +X.
 //
 // Frame F, as installed: X = printer X, Y along the arm toward the back
 // (0 = the screw row), Z up (0 = the arm's top face).
@@ -311,8 +312,8 @@ xt_y0     = 30.75;       // the near hanger's outside face (the extra width
 xt_hang   = 4;           // hanger thickness (Y), outside each side plate
 xt_drop   = 12;          // arm's underside to the pivot (old 10.5: a link
                          //   straight out sideways, half-height 11, hit it)
-xt_off    = 11.5;        // pivot's +X offset from the arm's centreline
-xt_c      = 40;          // centre of the swing, deg from down toward +X
+xt_off    = 0;           // pivot's +X offset from the arm's centreline
+xt_c      = 0;           // centre of the swing, deg from down toward +X
 xt_swing  = 90;          // free each way about xt_c
 xt_recess = 0.6;         // hole carried this deep into the hangers: the pin's
                          //   tip is flush with the plate's outside face
