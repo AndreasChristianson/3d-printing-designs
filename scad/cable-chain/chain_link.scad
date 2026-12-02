@@ -2,15 +2,22 @@
 // Openable cable-chain link for the Kobra Max X gantry and Z chains.
 //
 // Replaces the "Chain link 55 degree angle" link, printed at 200% for the
-// Z chain and 150% for the X chain. Both new chains are 45 mm wide outside,
-// 33 mm clear inside. The size comes from `chain`:
-//   "z": the old 200% link's 34 mm pitch, 28.6 mm height and 55 deg max bend
-//        (same bend radius and end heights), so 20.6 mm clear inside.
-//   "x": 32 mm pitch, 22 mm tall, 60 deg: folds 180 deg in ~78 mm outside,
-//        like the old 150% X chain (76.7), with 14 mm clear inside.
-// Straight, it stops 2 deg
-// short of flat (178 deg), bowed toward the inside of the bend, so the
-// plastic's give lets a self-supporting run settle flat instead of sagging.
+// Z chain and 150% for the X chain. The size comes from `chain`:
+//   "z": 34 mm wide outside, as the old 200% link: it runs between the
+//        bed's X-min side and the Z extrusion's diagonal brace, so it can't
+//        get wider. It's taller instead: 39 mm, so 22 x 31 mm clear inside
+//        (682 mm^2, the 680 of the 45-wide 33 x 20.6 version it replaces).
+//        The pitch grew with it, 34 -> 39, at the old 55 deg max bend, so
+//        the inside of the bend keeps its radius (22.7 at the link's face,
+//        was 22.5) and the link keeps its proportions; the U is ~21 mm
+//        bigger outside (123 vs 102).
+//   "x": 45 mm wide, 33 mm clear inside. 32 mm pitch, 22 mm tall, 60 deg:
+//        folds 180 deg in ~78 mm outside, like the old 150% X chain
+//        (76.7), with 14 mm clear inside.
+// Straight, the X chain stops 1.05 deg short of flat, bowed toward the
+// inside of the bend, so the plastic's give lets its self-supporting run
+// settle flat instead of sagging. The Z chain hangs, so it stops at a true
+// 180 deg.
 //
 // One crossbar per link is a separate snap-in bar (bar()): pry it off with
 // a screwdriver, lay the wires in, press it back. It spans the full width;
@@ -42,13 +49,15 @@ part      = "print";
 chain     = "z";     // "z" | "x": the size preset
 open_side = chain == "x" ? "inner" : "outer";
 
-pitch    = chain == "x" ? 32 : 34;     // pin to pin
-height   = chain == "x" ? 22 : 28.6;   // outside, z
-inner_w  = 33;     // clear width between the inner plates
+pitch    = chain == "x" ? 32 : 39;     // pin to pin
+height   = chain == "x" ? 22 : 39;     // outside, z
+inner_w  = chain == "x" ? 33 : 22;     // clear width between the inner plates
 t        = 3;      // one plate layer; a side plate is 2 layers
 max_bend = chain == "x" ? 60 : 55;     // deg per link
 check_a   = max_bend; // bend for part = "check"
-flat_stop = 1.05;  // deg: the straightest it goes (178.95 deg; 2 sagged, 1.25 too tight)
+flat_stop = chain == "x" ? 1.05 : 0;  // deg short of straight, at the
+                   //   straight stop. X: 1.05 (2 sagged, 1.25 too tight).
+                   //   Z: 0, a true 180
 gap      = 0.4;    // running clearance between neighbors
 
 pin_d    = 10;
@@ -65,8 +74,8 @@ bar_c    = 1;      // 45 deg chamfer on the bars' channel-side edges across
                    //   the chain, so pulled wires don't drag on a corner
 edge_c   = 1;      // 45 deg chamfer on the link's four outside long edges
 bar_x0   = 10;     // snap-in bar's start, clear of the pivot hole
-fix_x0   = chain == "x" ? 7 : 10;   // fixed crossbar span along x:
-fix_x1   = chain == "x" ? 21 : 24;  //   mid-link, where the inner layer is
+fix_x0   = chain == "x" ? 7 : 12;   // fixed crossbar span along x:
+fix_x1   = chain == "x" ? 21 : 26;  //   mid-link, where the inner layer is
                    //   solid, clear of the pin and the hole (it's trimmed
                    //   to the inner layer's profile anyway). 14 mm long so
                    //   the tag fits.
@@ -97,7 +106,7 @@ leg_l    = 13;     // leg below the bar plate (shorter = stiffer, more strain)
 leg_t    = 1.2;    // leg thickness (y): its flex
 // The snap-in bar and its legs run bar_x0..snap_x1. At full bend the next
 // link's outer layer, in the same y band as the legs, sweeps in to
-// pitch - h sin(max_bend) - gap: x = 21.9 for "z", 18.1 for "x".
+// pitch - h sin(max_bend) - gap: x = 22.6 for "z", 18.1 for "x".
 snap_x1  = floor(pitch - height / 2 * sin(max_bend) - gap - 0.4);
 barb_d   = 1.0;    // barb reach: 1.0 - fit = 0.85 into the pocket
 pocket_d = 1.2;    // barb pocket depth past the leg recess (the recess +
@@ -340,25 +349,27 @@ module bar() { flip_z(open_bottom) bar_in_place(); }
 // both legs and both barbs, so the legs flex along the layer lines, not
 // across them (printed on its back, the legs snap off at a layer line).
 // The end on the bed is the full 45 mm wide: add a brim if it tips.
-// The "x" and "z" bars are identical (same x range, width and legs, all
-// measured from the bar's top face), so one bar.stl serves both chains.
+// The "x" and "z" bars differ: the Z bar is 22 clear wide, the X 33, and
+// the Z one runs to x = 22, the X one to 21.
 module bar_print() {
     rotate([0, -90, 0]) translate([-bar_x0, 0, -height]) bar_in_place();
 }
 
 // The link with its provenance tag: an inlay in the face that prints on the
 // bed (the fixed bar's outside face, flat across the full width there),
-// reading from outside the chain.
+// reading from outside the chain. Across the 34-wide Z link (30 for the
+// tag) only 5 characters of the SHA fit; the 45-wide X link takes all 7.
+tag_sha = chain == "z" ? 5 : 0;
 module link_tagged() with_provenance() {
     link();
     tag_w = width - 2 * edge_c - 2;
     tag_h = fix_x1 - fix_x0 - 2;
     if (open_bottom)    // fixed bar on top: the top face prints down
         translate([(fix_x0 + fix_x1) / 2, width / 2, height]) rotate([0, 0, 90])
-            provenance(w = tag_w, h = tag_h, mode = "inlay");
+            provenance(w = tag_w, h = tag_h, mode = "inlay", sha_len = tag_sha);
     else                // fixed bar on the bottom
         translate([(fix_x0 + fix_x1) / 2, width / 2, 0]) rotate([0, 180, 0]) rotate([0, 0, 90])
-            provenance(w = tag_w, h = tag_h, mode = "inlay");
+            provenance(w = tag_w, h = tag_h, mode = "inlay", sha_len = tag_sha);
 }
 // The link as printed: removable side up, so the fixed bar (and the tag)
 // is on the bed.

@@ -24,7 +24,8 @@
 //                    Hole end.
 //     | "z_base"     Z chain, fixed end: a plate on top
 //                    of the bottom 4040, centred, 4x M3 into T-nuts (20 mm
-//                    across the rail = its two slots, 38.6 along it). Pin end.
+//                    across the rail = its two slots, the link's height +
+//                    10 along it, so the heads clear the link). Pin end.
 //     | "z_top"      Z chain, moving end: the old "z cable chain top mount"
 //                    (on the X gantry), same face and foot; 2x M3 up from
 //                    under the gantry into heat-sets. Hole end.
@@ -118,8 +119,10 @@ fixed_z0 = open_bottom ? height - bar_t : 0;
 // (It began as the X bottom end, from the wrong old part, hence the names.)
 xb_face  = chain == "x" ? 16.4 : 19;
 xb_t     = 5;      // plate thickness
-xb_h     = 48.6;   // plate height (z)
-xb_holes = [20, 38.6];   // hole spacing [y, z], centred on the chain
+xb_h     = height + 20;   // plate height (z)
+xb_holes = [20, height + 10];   // hole spacing [y, z], centred on the chain:
+                   //   20 is the 4040's slots; along it, the heads sit 5
+                   //   past the link's faces, clear of it
 
 module plate_end() {
     xf = pitch - xb_face;          // mounting face
@@ -146,7 +149,7 @@ module plate_end() {
 // Its tag: inlaid in the mounting face (on the bed), between the holes.
 module plate_end_tag() {
     translate([pitch - xb_face, width / 2, h]) rotate([0, -90, 0]) rotate([0, 0, 90])
-        provenance(w = width - 4, h = xb_holes[1] - m3_head - 4, mode = "inlay");
+        provenance(w = width - 4, h = xb_holes[1] - m3_head - 4, mode = "inlay", sha_len = tag_sha);
 }
 // As printed: mounting face on the bed.
 module plate_end_print() {
@@ -395,10 +398,11 @@ module x_toolhead_print() {
 
 // ---------- Z chain, gantry end (hole end) ----------
 
-// The old part, in this frame (pivot at x = 0, z = h; it's the same size
-// link): a block from zt_x0 to the mounting face at zt_face, the link's full
-// height plus a foot below it to z = -20, with a cable window through it
-// along the chain. 2x M3 in the foot, parallel to the chain, at z = -15:
+// The old part, in this frame (pivot at x = 0; its link was 34 wide, as
+// this one, but 28.6 tall): a block from zt_x0 to the mounting face at
+// zt_face, the link's full height plus a foot below it to z = -20, with a
+// cable window through it along the chain, the link's clear height. The
+// foot keeps its place at z < 0: the taller link grows away from it. 2x M3 in the foot, parallel to the chain, at z = -15:
 // the screws come up from under the gantry, through clearance in the foot,
 // into heat-sets pressed in from its far (chain-side) face, so the foot is
 // pinched between the gantry and the inserts' flanges.
@@ -406,7 +410,7 @@ zt_x0    = 14.3;
 zt_face  = 23.8;
 zt_foot  = -20;
 zt_holes = [[10.1, -15], [-12.0, -15]];   // [y from the chain's centre, z]
-zt_win_h = 18.2;   // window height (z), centred on the pivot
+zt_win_h = height - 2 * bar_t;   // window height (z), centred on the pivot
 m3_ins_d = 4.2;    // bore for an M3 heat-set, 5 OD x 4 long (as picam-mount)
 m3_ins_l = 4;      // bore depth: the insert sits flush
 
@@ -425,13 +429,12 @@ module z_top() {
     }
 }
 // Its tag: inlaid in the mounting face (on the bed), between the screw
-// holes' row and the cable window, the full width (41 mm is what a 7-char
-// SHA needs at the minimum stroke).
+// holes' row and the cable window, the full width (30: a 5-char SHA).
 module z_top_tag() {
     z0 = zt_holes[0][1] + m3_ins_d / 2 + 0.5;   // above the insert bores
     z1 = h - zt_win_h / 2 - 0.5;            // below the window
     translate([zt_face, width / 2, (z0 + z1) / 2]) rotate([0, 90, 0]) rotate([0, 0, 90])
-        provenance(w = width - 4, h = z1 - z0, mode = "inlay");
+        provenance(w = width - 4, h = z1 - z0, mode = "inlay", sha_len = tag_sha);
 }
 // As printed: mounting face on the bed.
 module z_top_print() {
