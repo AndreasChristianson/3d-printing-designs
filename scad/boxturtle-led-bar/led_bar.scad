@@ -20,14 +20,15 @@
 // in the hole-edge (-y) wall there, clear of the bolt.
 // Diffuser (white/natural PETG or PLA): a cap over the tray's upper walls,
 // seated on the tray's base band (flush outside). Its top and sides glow.
-// The bolts run through it: heads on its top, a column round each bolt down
+// The bolts run through it: SHCS heads counterbored flush with its top, a
+// column round each bolt down
 // to the tray's raised floor carries the clamp load (the cap's top doesn't
 // bend). Two fins inside it stop just over the stick's hole edge, so the
 // stick can't come out of the tray.
 //
 // Fit order: press the stick into the tray between the crush ribs, LEDs up,
 // LED edge against the corner stops, wires out through the notch; put the
-// diffuser on; 2x M3 (bolt_len, echoed) through both into the T-nuts.
+// diffuser on; 2x M3 SHCS (bolt_len, echoed) through both into the T-nuts.
 //
 // Frame: x along the rail (the stick's length), y across the rail face
 // (slot centre y = 0), z out from the rail face (z = 0). LEDs face +z. The
@@ -76,12 +77,14 @@ stop_w = 1.5;      // corner stops, along y from the LED-edge wall
 stop_l = 1.2;
 notch_w = 5.0;     // wire notch, 5.6 tall: two 3-wire leads stacked
 
-// --- Bolts: M3 through the diffuser and tray into M3 T-nuts ---
+// --- Bolts: M3 SHCS through the diffuser and tray into M3 T-nuts ---
 m3_d = 3.4;
-head_d = 5.7;
+head_d = 5.5;     // SHCS
+head_h = 3.0;
+cb_d = 6.0;       // counterbore: heads flush with the diffuser's top
 bolt_t = 3.0;      // tray floor under the columns
 in_slot = 5.0;     // bolt past the rail face (2020 slot: ~6 deep)
-col_d = 6.6;       // column round each bolt, in the diffuser
+col_d = 8.0;       // column round each bolt, in the diffuser (1 wall round the counterbore)
 end_zone = col_d + 0.3;   // pocket end to the inner end wall
 wire_bay = 6.0;    // -x end, stick to the bolt column
 
@@ -113,7 +116,7 @@ led_top = pcb_z + pcb_t + led_h;
 z_ci = led_top + diff_gap;            // cap's inside top
 z_co = z_ci + cap_t;
 bolts = [ix0 + end_zone / 2, ix1 - end_zone / 2];
-bolt_len = z_co + in_slot;
+bolt_len = z_co - head_h + in_slot;
 cham_in = cham - cap_t * (2 - sqrt(2));
 
 include <../lib/provenance.scad>
@@ -183,7 +186,10 @@ module diffuser() {
             }
             for (x = bolts) translate([x, 0, bolt_t]) cylinder(d = col_d, h = z_ci - bolt_t + 0.01);
         }
-        for (x = bolts) translate([x, 0, bolt_t - 1]) cylinder(d = m3_d, h = z_co);
+        for (x = bolts) translate([x, 0, bolt_t - 1]) {
+            cylinder(d = m3_d, h = z_co);
+            translate([0, 0, z_co - head_h - bolt_t + 1]) cylinder(d = cb_d, h = head_h + 1);
+        }
         // wire notch, over the tray's
         translate([-pl / 2 - wire_bay / 2 - notch_w / 2, -bw / 2 - 1, base_h - 1]) cube([notch_w, cap_t + 1.01, wall_top - base_h + 1]);
     }
@@ -211,7 +217,7 @@ module asm() {
     color("white", 0.5) diffuser();
     stick();
     rail();
-    for (x = bolts) color("black") translate([x, 0, z_co]) cylinder(d = head_d, h = 1.65);
+    for (x = bolts) color("black") translate([x, 0, z_co - head_h]) cylinder(d = head_d, h = head_h);
 }
 
 if (part == "tray") with_provenance() { tray(); tray_tag(); }
