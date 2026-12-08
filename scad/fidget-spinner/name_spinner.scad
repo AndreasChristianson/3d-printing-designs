@@ -1,7 +1,7 @@
 // name_spinner.scad
 // Tri-spinner for 608 bearings (22 x 8 x 7), its outline a full disc: the
 // gaps between the arms of a standard spinner are filled, and each one
-// carries a name inlaid in a second color, on both faces. Behind each name
+// carries a name inlaid in a second color in the bottom face. Behind each name
 // a window through the disc saves material where nothing is held.
 //
 // Layout and fits are measured from "Fidget Tri-Spinner Knurled 608
@@ -10,10 +10,9 @@
 // radius (so the disc is 40), knurled rim ~0.7 deep. Bearings go in with a
 // block of wood and a hammer, as on the original.
 //
-// Print: flat, either face down. The names are inlays flush in both faces,
-// each reading right from its own side, the same name in the same gap on
-// both; only the first and last few layers swap filament. The bed face
-// gets the crisper text.
+// Print: flat, the name face down on the bed. The names are inlays flush in
+// that face: its first layers, the crispest text, and only those few layers
+// swap filament. (Names inlaid in the top face printed rough, as top skin.)
 //
 // Two parts for two filaments: render each and load both in Orca as one
 // multi-part object ("load as a single object with multiple parts"):
@@ -42,7 +41,7 @@ knurl_n     = 120;   // teeth: ~2.1 mm pitch at the rim
 knurl_helix = 30;    // degrees off the axis
 
 // --- Names ---
-names     = ["EJ", "Shelina", "Emery"];
+names     = ["EJ", "Shalina", "Emery"];
 font      = "Avenir Next:style=Heavy";   // strokes ~0.18 x size
 name_size = 6.8;     // cap height ~ size; the largest that clears at name_r
 name_r    = 30.0;    // baseline radius, mid of the 29.8..30.2 that fits 6.8
@@ -123,22 +122,18 @@ module arc_name(s, g) {
     }
 }
 
-// The names as read from above, and as read from below: mirrored, each in
-// the same gap as on top.
-module top_names_2d() {
-    for (i = [0 : len(names) - 1]) arc_name(names[i], name_angles[i]);
-}
-module bottom_names_2d() {
+// The names as read from below: mirrored, so the text in gap g reads right
+// from -Z.
+module names_2d() {
     mirror([1, 0, 0])
         for (i = [0 : len(names) - 1]) arc_name(names[i], 180 - name_angles[i]);
 }
 
 module names_3d() {
-    translate([0, 0, -0.01]) linear_extrude(inlay + 0.01) bottom_names_2d();
-    translate([0, 0, t - inlay]) linear_extrude(inlay + 0.01) top_names_2d();
+    translate([0, 0, -0.01]) linear_extrude(inlay + 0.01) names_2d();
 }
 
-// The band the longest name takes on either face, widened by wall: the
+// The band the longest name takes, widened by wall: the
 // windows stay out of it. Every gap gets the same band, so the three
 // windows match and the spinner stays balanced. Its inner edge clears the
 // descenders.
@@ -202,6 +197,6 @@ if (part == "all") {
 }
 if (part == "clash")
     intersection() {
-        union() { top_names_2d(); bottom_names_2d(); }
+        names_2d();
         union() { keepout_2d(); if (windows) offset(r = wall) windows_2d(); }
     }
