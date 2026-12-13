@@ -1,22 +1,24 @@
 // poop_chute.scad
 // Rectangular poop chute for the Kobra Max. It sits on the left base 4040 below the
-// bed's left edge, with a backboard to catch kicked poop. Everything drops through
-// an open bottom into a crate on the table beside the rail.
+// bed's left edge. Outboard of the toolhead's reach it closes into a tunnel: a back
+// wall parallel to the floor rises to the max height right at the toolhead-reach line,
+// so the mouth there is vertical. Everything drops through an open bottom into a crate
+// on the table beside the rail.
 //
 // Coordinates come from kobra_poop_env.scad (bed left edge x=0, outboard -X,
 // gantry front face y=0, table z=0).
 //
 // Profile (XZ, looking from the front; the bed is up and to the right):
 //
-//      backboard
-//        ||        side-wall wing (only outboard of the toolhead's reach)
-//        ||  \           ________ bed (6 mm)
-//        ||   \_______  |________
-//        ||          floor  /_|  <- lip tucks under the bed by lip_under
-//        ||   (45 deg)  /   |
-//        ||  exit     /     |
-//        ||  gap     /______|  foot, with a dovetail groove underneath
-//                    [plate ]  mount plate on top of the 4040 (M3 T-nuts)
+//                  /|  <- back: parallel to the floor, tops out at the toolhead-reach line
+//                / /|  vertical mouth
+//              / /  |______  side-wall top             ________ bed (6 mm)
+//            / /                      floor           |________
+//          / /                                 /_|  <- lip tucks under the bed by lip_under
+//        / /             (45 deg)            /   |
+//      / /                                 /     |
+//    /_/       exit                      /_______|  foot, with a dovetail groove underneath
+//                                       [plate ]  mount plate on top of the 4040 (M3 T-nuts)
 //
 // Parts:
 //   - mount plate: screws to the 4040's top slots with buried M3 socket heads, and
@@ -27,15 +29,20 @@
 //     locates both halves, so they line up without bolts or pins.
 //   Each half prints lying on its outer side wall with the split face up; the plate
 //   prints flat. No supports.
+//   Provenance tags: each half has one inlaid in its outer side wall, under the open
+//   trough; the plate has one inlaid in its underside. Both faces print on the bed.
 //
 // Renders:
 //   fit check: openscad -o fit_iso.png --render ... poop_chute.scad
-//   STLs:      openscad -D 'mode="front"' -o poop_chute_front.stl poop_chute.scad
-//              openscad -D 'mode="back"'  -o poop_chute_back.stl  poop_chute.scad
-//              openscad -D 'mode="plate"' -o poop_chute_plate.stl poop_chute.scad
+//   STLs (from the repo root; commit first, render.sh fills in the tags):
+//     scad/render.sh scad/poop-chute/poop_chute.scad poop_chute_front.stl -D 'mode="front"'
+//     scad/render.sh scad/poop-chute/poop_chute.scad poop_chute_back.stl  -D 'mode="back"'
+//     scad/render.sh scad/poop-chute/poop_chute.scad poop_chute_plate.stl -D 'mode="plate"'
 
 include <kobra_poop_env.scad>
 show_env = false;
+include <../lib/provenance.scad>
+prov_mode = "inlay";
 
 mode = "fit";   // "fit" = chute + printer + crate, "front" / "back" / "plate" = printable parts
 
@@ -47,11 +54,11 @@ lip_clear   = 2.5;    // gap between the lip and the bed's underside
 edge_gap    = 2;      // above the bed's underside, stay this far outboard of its edge
 side_top_z  = 125;    // side-wall top inside the toolhead's reach (nozzle is 128 at Z=0)
 floor_slope = 45;     // deg; blobs need steep to slide
-exit_gap    = 30;     // open bottom between the floor end and the backboard (x)
 exit_z      = 68;     // lowest chute edge outboard of the rail; crate top is 63
-backboard_h = 158;    // backboard top (z); 30 mm above the bed, just under the gantry bottom at Z=0
+roof_top    = 150;    // max height (z): the back's top, at the mouth; 22 mm above the bed,
+                      // 10 mm under the cut pin bracket (bottom 160 at Z=0) over the mouth
 y_back      = -12;    // back side wall, in front of the gantry face
-y_front     = -112;   // front side wall
+y_front     = -88;    // front side wall; poop lands within y -75..-25
 th_reach    = 40;     // toolhead can't go further outboard than the cut pin (33) + margin
 
 // mount plate + dovetails
@@ -82,8 +89,12 @@ base_z      = rail_top_z + plate_t;                   // chute sits here
 foot_top    = base_z + foot_t;
 lip_z       = bed_top_z - bed_t - lip_clear;          // floor top at the lip
 x_floor_end = lip_under - (lip_z - exit_z) / tan(floor_slope);
-x_bb        = x_floor_end - exit_gap;                 // inboard face of the backboard
-x_bbo       = x_bb - wall;                            // outboard face of the backboard
+// back: parallel to the floor, its top face reaching roof_top at the mouth (x = -th_reach)
+function x_floor_at(z) = lip_under - (lip_z - z) / tan(floor_slope);   // floor top plane
+back_t      = wall / cos(floor_slope);                // back thickness, measured vertically
+back_off    = roof_top - back_t - floor_z(-th_reach); // back underside above the floor top, vertically
+x_back_out  = x_floor_at(exit_z - back_off - back_t); // back top face at exit_z
+x_back_in   = x_floor_at(exit_z - 1 - back_off);      // back underside at exit_z - 1
 y_mid       = (y_front + y_back) / 2;
 rail_ys     = [(y_front + y_mid) / 2, (y_mid + y_back) / 2];   // one dovetail per half
 slot_xs     = [rail_x0 + 10, rail_x0 + 30];           // 4040 top-face slot centres
@@ -92,6 +103,8 @@ screw_ys    = [y_front + 9, y_back - 9];
 function floor_z(x) = lip_z - (lip_under - x) * tan(floor_slope);
 // x where the floor's underside is `gap` above the foot
 function x_under(gap) = lip_under - (lip_z - floor_t - foot_top - gap) / tan(floor_slope);
+function back_in(x)  = floor_z(x) + back_off;            // back underside
+function back_top(x) = floor_z(x) + back_off + back_t;   // back top face
 
 /* ---------- 2D helpers ---------- */
 module round2d(r)  { offset(r = r) offset(delta = -r) children(); }    // convex corners
@@ -107,23 +120,24 @@ module outline_raw() {
         [-edge_gap,      lip_z],
         [-edge_gap,      side_top_z],
         [-th_reach,      side_top_z],
-        [x_bbo,          backboard_h],
-        [x_bbo,          exit_z],
+        [-th_reach,      roof_top],
+        [x_back_out,     exit_z],
         [rail_x0,        exit_z],
         [rail_x0,        base_z],
     ]);
 }
 module outline2d() { fillet2d(outline_r) round2d(outline_r) outline_raw(); }
 
-// Open channel above the floor.
+// Open channel: trough above the floor and the tunnel between floor and back.
 module channel2d() {
     polygon([
         [lip_under + 1,  floor_z(lip_under + 1)],
         [x_floor_end,    exit_z],
         [x_floor_end,    exit_z - 1],
-        [x_bb,           exit_z - 1],
-        [x_bb,           backboard_h + 10],
-        [lip_under + 1,  backboard_h + 10],
+        [x_back_in,      exit_z - 1],
+        [-th_reach,      back_in(-th_reach)],
+        [-th_reach,      roof_top + 10],
+        [lip_under + 1,  roof_top + 10],
     ]);
 }
 
@@ -137,7 +151,7 @@ module under2d() {
     ]);
 }
 
-// Cross-section of the walls between the side walls: floor, backboard, inner
+// Cross-section of the walls between the side walls: floor, hood, outer wall, inner
 // wall, foot.
 module section2d() {
     round2d(round_r) fillet2d(fillet_r) intersection() {
@@ -216,21 +230,50 @@ module half(which) {
     }
 }
 
+// Side-wall tag: the biggest plain rectangle on the side wall, from the exit edge up,
+// between the bed edge and the back's top face (3 mm margins).
+side_tag_z = [exit_z + 3, side_top_z - 10];
+side_tag_x = [-th_reach - (roof_top - side_tag_z[1] - 3) / tan(floor_slope), -edge_gap - 3];
+side_tag_w = side_tag_x[1] - side_tag_x[0];
+side_tag_h = side_tag_z[1] - side_tag_z[0];
+side_tag_c = [(side_tag_x[0] + side_tag_x[1]) / 2, (side_tag_z[0] + side_tag_z[1]) / 2];
+
+// Text reads from outside the half's outer side wall.
+module half_tag(which) {
+    if (which == "front")
+        translate([side_tag_c[0], y_front, side_tag_c[1]]) rotate([90, 0, 0])
+            provenance(w = side_tag_w, h = side_tag_h);
+    else
+        translate([side_tag_c[0], y_back, side_tag_c[1]]) rotate([90, 0, 180])
+            provenance(w = side_tag_w, h = side_tag_h);
+}
+
+module half_tagged(which) with_provenance() { half(which); half_tag(which); }
+
+// Plate tag: underside, between the screw rows, reading from below. Too small for the
+// file name; the SHA alone still traces it.
+module plate_tag() {
+    translate([rail_x0 / 2, y_mid, rail_top_z]) rotate([0, 0, 90]) rotate([180, 0, 0])
+        provenance(w = screw_ys[1] - screw_ys[0] - cbore_d - 4, h = -rail_x0 - 6, fields = "sha");
+}
+
+module plate_tagged() with_provenance() { plate(); plate_tag(); }
+
 module crate_ghost() {
     color("SteelBlue", 0.35) translate([rail_x0 - 2 - crate.x, y_mid - crate.y/2, 0]) cube(crate);
 }
 
 if (mode == "fit") {
     env();
-    color("Orange") half("front");
-    color("DarkOrange") half("back");
-    color("MediumSeaGreen") plate();
+    color("Orange") half_tagged("front");
+    color("DarkOrange") half_tagged("back");
+    color("MediumSeaGreen") plate_tagged();
     crate_ghost();
 } else if (mode == "front") {
     // outer (front) side wall on the bed, split face up
-    rotate([90, 0, 0]) translate([0, -y_front, 0]) half("front");
+    rotate([90, 0, 0]) translate([0, -y_front, 0]) half_tagged("front");
 } else if (mode == "back") {
-    rotate([-90, 0, 0]) translate([0, -y_back, 0]) half("back");
+    rotate([-90, 0, 0]) translate([0, -y_back, 0]) half_tagged("back");
 } else if (mode == "plate") {
-    translate([0, 0, -rail_top_z]) plate();
+    translate([0, 0, -rail_top_z]) plate_tagged();
 }
