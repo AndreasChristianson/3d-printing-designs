@@ -55,11 +55,12 @@ edge_gap    = 2;      // above the bed's underside, stay this far outboard of it
 side_top_z  = 125;    // side-wall top inside the toolhead's reach (nozzle is 128 at Z=0)
 floor_slope = 45;     // deg; blobs need steep to slide
 exit_z      = 68;     // lowest chute edge outboard of the rail; crate top is 63
-roof_top    = 150;    // max height (z): the back's top, at the mouth; 22 mm above the bed,
-                      // 10 mm under the cut pin bracket (bottom 160 at Z=0) over the mouth
-y_back      = -12;    // back side wall, in front of the gantry face
-y_front     = -88;    // front side wall; poop lands within y -75..-25
-th_reach    = 40;     // toolhead can't go further outboard than the cut pin (33) + margin
+bin_overhang = 30;    // how far outboard of the crate's inboard edge the chute extends
+roof_top    = 168;    // max height (z): the back's top, at the mouth (measured with the
+                      // toolhead at its max cut position, 2026-12)
+y_back      = -17;    // back side wall, in front of the gantry face
+y_front     = -83;    // front side wall; poop lands within y -75..-25
+th_reach    = 26;     // back top's x (outboard of the bed edge); measured at max cut position
 
 // mount plate + dovetails
 plate_t     = 6;      // mount plate thickness (room to bury an M3 socket head)
@@ -89,22 +90,23 @@ base_z      = rail_top_z + plate_t;                   // chute sits here
 foot_top    = base_z + foot_t;
 lip_z       = bed_top_z - bed_t - lip_clear;          // floor top at the lip
 x_floor_end = lip_under - (lip_z - exit_z) / tan(floor_slope);
-// back: parallel to the floor, its top face reaching roof_top at the mouth (x = -th_reach)
-function x_floor_at(z) = lip_under - (lip_z - z) / tan(floor_slope);   // floor top plane
-back_t      = wall / cos(floor_slope);                // back thickness, measured vertically
-back_off    = roof_top - back_t - floor_z(-th_reach); // back underside above the floor top, vertically
-x_back_out  = x_floor_at(exit_z - back_off - back_t); // back top face at exit_z
-x_back_in   = x_floor_at(exit_z - 1 - back_off);      // back underside at exit_z - 1
+// back: straight wall from [-th_reach, roof_top] down to [x_back_out, exit_z]
+x_back_out  = rail_x0 - 2 - bin_overhang;
+back_dx     = -th_reach - x_back_out;
+back_dz     = roof_top - exit_z;
+back_len    = norm([back_dx, back_dz]);
+back_t_x    = wall * back_len / back_dz;              // horizontal thickness
+back_t_z    = wall * back_len / back_dx;              // vertical thickness
+x_back_in   = x_back_out + back_t_x - back_dx / back_dz; // back inner face at exit_z - 1
 y_mid       = (y_front + y_back) / 2;
 rail_ys     = [(y_front + y_mid) / 2, (y_mid + y_back) / 2];   // one dovetail per half
 slot_xs     = [rail_x0 + 10, rail_x0 + 30];           // 4040 top-face slot centres
-screw_ys    = [y_front + 9, y_back - 9];
+screw_ys    = [y_front + 6, y_back - 6];
 
 function floor_z(x) = lip_z - (lip_under - x) * tan(floor_slope);
 // x where the floor's underside is `gap` above the foot
 function x_under(gap) = lip_under - (lip_z - floor_t - foot_top - gap) / tan(floor_slope);
-function back_in(x)  = floor_z(x) + back_off;            // back underside
-function back_top(x) = floor_z(x) + back_off + back_t;   // back top face
+function x_back_at(z) = -th_reach - (roof_top - z) * back_dx / back_dz;
 
 /* ---------- 2D helpers ---------- */
 module round2d(r)  { offset(r = r) offset(delta = -r) children(); }    // convex corners
@@ -135,7 +137,7 @@ module channel2d() {
         [x_floor_end,    exit_z],
         [x_floor_end,    exit_z - 1],
         [x_back_in,      exit_z - 1],
-        [-th_reach,      back_in(-th_reach)],
+        [-th_reach,      roof_top - back_t_z],
         [-th_reach,      roof_top + 10],
         [lip_under + 1,  roof_top + 10],
     ]);
@@ -231,9 +233,9 @@ module half(which) {
 }
 
 // Side-wall tag: the biggest plain rectangle on the side wall, from the exit edge up,
-// between the bed edge and the back's top face (3 mm margins).
-side_tag_z = [exit_z + 3, side_top_z - 10];
-side_tag_x = [-th_reach - (roof_top - side_tag_z[1] - 3) / tan(floor_slope), -edge_gap - 3];
+// between the back's inner face and the wall's inboard edge at x=0 (3 mm margins).
+side_tag_z = [exit_z + 3, exit_z + 25];
+side_tag_x = [x_back_at(side_tag_z[1]) + 3, -3];
 side_tag_w = side_tag_x[1] - side_tag_x[0];
 side_tag_h = side_tag_z[1] - side_tag_z[0];
 side_tag_c = [(side_tag_x[0] + side_tag_x[1]) / 2, (side_tag_z[0] + side_tag_z[1]) / 2];
@@ -242,10 +244,10 @@ side_tag_c = [(side_tag_x[0] + side_tag_x[1]) / 2, (side_tag_z[0] + side_tag_z[1
 module half_tag(which) {
     if (which == "front")
         translate([side_tag_c[0], y_front, side_tag_c[1]]) rotate([90, 0, 0])
-            provenance(w = side_tag_w, h = side_tag_h);
+            provenance(w = side_tag_w, h = side_tag_h, fields = "sha");
     else
         translate([side_tag_c[0], y_back, side_tag_c[1]]) rotate([90, 0, 180])
-            provenance(w = side_tag_w, h = side_tag_h);
+            provenance(w = side_tag_w, h = side_tag_h, fields = "sha");
 }
 
 module half_tagged(which) with_provenance() { half(which); half_tag(which); }
@@ -254,7 +256,7 @@ module half_tagged(which) with_provenance() { half(which); half_tag(which); }
 // file name; the SHA alone still traces it.
 module plate_tag() {
     translate([rail_x0 / 2, y_mid, rail_top_z]) rotate([0, 0, 90]) rotate([180, 0, 0])
-        provenance(w = screw_ys[1] - screw_ys[0] - cbore_d - 4, h = -rail_x0 - 6, fields = "sha");
+        provenance(w = screw_ys[1] - screw_ys[0] - screw_d - 3, h = -rail_x0 - 6, fields = "sha");
 }
 
 module plate_tagged() with_provenance() { plate(); plate_tag(); }
