@@ -9,8 +9,10 @@
 //
 // layout = "seven" (the above, 114 across) | "hub" (the same disc on the
 // centre bearing alone) | "tri" (80 across, the hub and three bearings 5 in
-// from the rim: name_spinner.scad's 24 from the hub). Render each with
-// -D 'layout="tri"' and _tri in the file names.
+// from the rim: name_spinner.scad's 24 from the hub) | "classic" (tri's
+// bearings in a traditional three-lobed body: each lobe rim wide round its
+// bearing, the edge swooping in between them, smooth). Render non-default
+// layouts with -D 'layout="<name>"' and _<name> in the file names.
 //
 // Bores as name_spinner.scad (22.0 press fit), so finger_grip.scad fits its
 // hub. Bearings go in with a block of wood and a hammer.
@@ -36,7 +38,7 @@
 // Frame: Z up, the bottom face at Z = 0. Angles are seen from +Z.
 
 part   = "all";
-layout = "seven";   // "seven" | "hub" | "tri"
+layout = "seven";   // "seven" | "hub" | "tri" | "classic"
 
 // --- Bearings ---
 t       = 7;      // = the 608's width
@@ -52,12 +54,18 @@ red     = 0.5;      // of each red + white pair
 twist   = 120;      // degrees each stripe winds round, hub bore to rim
 
 // --- Disc ---
-r_out   = layout == "tri" ? 40 : 57;   // the disc
+r_out   = layout == "tri" || layout == "classic" ? 40 : 57;   // the disc
 rim     = 5;      // outer bores to the rim, edge to edge
 edge_ch = 1.0;    // rim chamfer, top and bottom
 
+// --- Lobes ("classic") ---
+lobed   = layout == "classic";
+swoop   = 14;     // radius of the edge's swoop in between two lobes
+ch_step = 0.1;    // the chamfer's steps on the lobed edge: finer than any
+                  // layer, so it prints as a slope
+
 // --- Knurl (diamond, round the rim), as name_spinner.scad ---
-knurl       = true;
+knurl       = !lobed;   // the lobed edge stays smooth
 knurl_depth = 0.7;
 knurl_pitch = 2.1;   // at the rim
 knurl_helix = 30;    // degrees off the axis
@@ -115,8 +123,32 @@ module knurl_teeth(twist) {
                      [r * cos(a), r * sin(a)]]);
 }
 
-// the blank, its rim knurled: two opposite helixes of teeth, crossed
+// the lobed outline: a lobe rim wide round each outer bore and the hub,
+// the edge between two lobes swooping in round a circle of radius swoop
+module lobes_2d() {
+    offset(r = -swoop) offset(delta = swoop)
+        for (c = centers) translate(c) circle(r = bore_d / 2 + rim);
+}
+
+// the lobed outline extruded, its edge chamfered 45 degrees at both faces
+// in ch_step steps (a minkowski with a double cone takes minutes)
+module lobed_slab() {
+    n = round(edge_ch / ch_step);
+    translate([0, 0, edge_ch]) linear_extrude(t - 2 * edge_ch, convexity = 4) lobes_2d();
+    // each step overlaps the next one in by 0.01, the faces stay at 0 and t
+    for (i = [0 : n - 1], z = [i * ch_step, t - (i + 1) * ch_step - 0.01])
+        translate([0, 0, z]) linear_extrude(ch_step + 0.01, convexity = 4)
+            offset(delta = -(n - i) * ch_step) lobes_2d();
+}
+
 module disc() {
+    if (lobed) lobed_slab();
+    else knurled_disc();
+}
+
+// the blank, its rim knurled (if knurl): two opposite helixes of teeth,
+// crossed
+module knurled_disc() {
     // twist that leans the teeth knurl_helix off the axis at the rim
     tw = (t * tan(knurl_helix) / r_out) * 180 / PI;
     intersection() {
