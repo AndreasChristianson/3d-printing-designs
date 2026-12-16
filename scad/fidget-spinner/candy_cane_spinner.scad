@@ -11,8 +11,8 @@
 // centre bearing alone) | "tri" (80 across, the hub and three bearings 5 in
 // from the rim: name_spinner.scad's 24 from the hub) | "classic" (tri's
 // bearings in a traditional three-lobed body: each lobe rim wide round its
-// bearing, the edge swooping in between them, smooth). Render non-default
-// layouts with -D 'layout="<name>"' and _<name> in the file names.
+// bearing, the edge swooping in between them). Render non-default layouts
+// with -D 'layout="<name>"' and _<name> in the file names.
 //
 // Bores as name_spinner.scad (22.0 press fit), so finger_grip.scad fits its
 // hub. Bearings go in with a block of wood and a hammer.
@@ -65,11 +65,11 @@ ch_step = 0.1;    // the chamfer's steps on the lobed edge: finer than any
                   // layer, so it prints as a slope
 
 // --- Knurl (diamond, round the rim), as name_spinner.scad ---
-knurl       = !lobed;   // the lobed edge stays smooth
+knurl       = true;
 knurl_depth = 0.7;
 knurl_pitch = 2.1;   // at the rim
 knurl_helix = 30;    // degrees off the axis
-knurl_n     = round(2 * PI * r_out / knurl_pitch);   // teeth
+knurl_n     = round(2 * PI * r_out / knurl_pitch);   // teeth (circular)
 
 $fn = 128;
 
@@ -141,8 +141,92 @@ module lobed_slab() {
             offset(delta = -(n - i) * ch_step) lobes_2d();
 }
 
+// Analytical perimeter of lobes_2d() for uniform-pitch knurling round the
+// lobes and swoops: [point, outward normal] at arc length s round one sector.
+r_lobe  = bore_d / 2 + rim;
+d_sw    = outer_r * 0.5 + sqrt((r_lobe + swoop)^2 - 0.75 * outer_r^2);
+sw_c    = d_sw * [cos(60), sin(60)];
+alpha_l = atan2(sw_c[1], sw_c[0] - outer_r);   // tangent angle on the lobe
+beta_l  = 2 * alpha_l;
+L_lobe  = r_lobe * beta_l * PI / 180;
+beta_s  = 2 * (alpha_l - 60);                  // full swoop sweep
+L_swoop = swoop * beta_s * PI / 180;
+L_sec   = L_lobe + L_swoop;
+L_lobes = 3 * L_sec;
+knurl_lobe_n = 3 * round(L_sec / knurl_pitch);
+
+// [point, outward normal] at arc length s around lobes_2d() (starting at
+// angle outer_angles[0] - alpha_l, running CCW)
+function lobe_at(s) =
+    let (sn = ((s % L_lobes) + L_lobes) % L_lobes,
+         k  = floor(sn / L_sec),
+         u  = sn - k * L_sec,
+         a0 = outer_angles[k],
+         pn = u <= L_lobe
+            ? let (th = -alpha_l + u / r_lobe * 180 / PI,
+                   n  = [cos(th), sin(th)])
+              [[outer_r, 0] + r_lobe * n, n]
+            : let (th = (alpha_l - 180) - (u - L_lobe) / swoop * 180 / PI,
+                   n  = [cos(th), sin(th)])
+              [sw_c + swoop * n, -n],
+         R  = [[cos(a0), -sin(a0)], [sin(a0), cos(a0)]])
+    [R * pn[0], R * pn[1]];
+
+// Annular helical tooth wall round lobes_2d(), leaning dir * knurl_helix
+module lobed_knurl_teeth(dir) {
+    m      = 2 * knurl_lobe_n;
+    slices = 2 * t;
+    shift  = tan(knurl_helix);
+    wall   = knurl_depth + 1.5;   // inward past the core overlap
+    pts = [for (j = [0 : slices], i = [0 : m - 1])
+               let (z  = j * t / slices,
+                    s  = i * L_lobes / m + dir * z * shift,
+                    pn = lobe_at(s),
+                    d  = i % 2 == 0 ? 0.05 : -knurl_depth)
+               for (p = [pn[0] + d * pn[1], pn[0] - wall * pn[1]])
+                   [p[0], p[1], z]];
+    // index helpers: outer = 2*i, inner = 2*i + 1 at layer j*(2*m)
+    function o(j, i) = j * 2 * m + 2 * (i % m);
+    function n(j, i) = j * 2 * m + 2 * (i % m) + 1;
+    faces = concat(
+        // outer toothed wall
+        [for (j = [0 : slices - 1], i = [0 : m - 1]) each [
+            [o(j, i), o(j, i + 1), o(j + 1, i + 1)],
+            [o(j, i), o(j + 1, i + 1), o(j + 1, i)]
+        ]],
+        // inner annular wall
+        [for (j = [0 : slices - 1], i = [0 : m - 1]) each [
+            [n(j, i), n(j + 1, i + 1), n(j, i + 1)],
+            [n(j, i), n(j + 1, i), n(j + 1, i + 1)]
+        ]],
+        // bottom cap (z = 0)
+        [for (i = [0 : m - 1]) each [
+            [n(0, i), n(0, i + 1), o(0, i + 1)],
+            [n(0, i), o(0, i + 1), o(0, i)]
+        ]],
+        // top cap (z = t)
+        [for (i = [0 : m - 1]) each [
+            [n(slices, i), o(slices, i + 1), n(slices, i + 1)],
+            [n(slices, i), o(slices, i), o(slices, i + 1)]
+        ]]
+    );
+    polyhedron(points = pts, faces = faces, convexity = 6);
+}
+
+module lobed_knurled_disc() {
+    intersection() {
+        lobed_slab();
+        if (knurl)
+            union() {
+                translate([0, 0, -0.01]) linear_extrude(t + 0.02, convexity = 4)
+                    offset(delta = -knurl_depth) lobes_2d();
+                intersection() { lobed_knurl_teeth(1); lobed_knurl_teeth(-1); }
+            }
+    }
+}
+
 module disc() {
-    if (lobed) lobed_slab();
+    if (lobed) lobed_knurled_disc();
     else knurled_disc();
 }
 
