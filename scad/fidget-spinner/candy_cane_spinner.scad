@@ -7,6 +7,11 @@
 // bearings repeat every 120 degrees and the stripes every 360 / arms, so it
 // balances like any tri-spinner (the stripes are the same plastic, flush).
 //
+// layout = "seven" (the above, 114 across) | "hub" (the same disc on the
+// centre bearing alone) | "tri" (80 across, the hub and three bearings 5 in
+// from the rim: name_spinner.scad's 24 from the hub). Render each with
+// -D 'layout="tri"' and _tri in the file names.
+//
 // Bores as name_spinner.scad (22.0 press fit), so finger_grip.scad fits its
 // hub. Bearings go in with a block of wood and a hammer.
 //
@@ -30,7 +35,8 @@
 //
 // Frame: Z up, the bottom face at Z = 0. Angles are seen from +Z.
 
-part = "all";
+part   = "all";
+layout = "seven";   // "seven" | "hub" | "tri"
 
 // --- Bearings ---
 t       = 7;      // = the 608's width
@@ -46,7 +52,7 @@ red     = 0.5;      // of each red + white pair
 twist   = 120;      // degrees each stripe winds round, hub bore to rim
 
 // --- Disc ---
-r_out   = 57;     // the disc
+r_out   = layout == "tri" ? 40 : 57;   // the disc
 rim     = 5;      // outer bores to the rim, edge to edge
 edge_ch = 1.0;    // rim chamfer, top and bottom
 
@@ -59,10 +65,11 @@ inner_r = bore_d + hub_gap;              // hub to the inner bearings
 outer_r = r_out - rim - bore_d / 2;      // hub to the outer bearings
 
 centers = concat([[0, 0]],
-                 [for (a = inner_angles) inner_r * [cos(a), sin(a)]],
-                 [for (a = outer_angles) outer_r * [cos(a), sin(a)]]);
+                 layout == "seven" ? [for (a = inner_angles) inner_r * [cos(a), sin(a)]] : [],
+                 layout == "hub" ? [] : [for (a = outer_angles) outer_r * [cos(a), sin(a)]]);
 
-echo(str("disc: ", 2 * r_out, " across; bearings at ", inner_r, " and ", outer_r));
+echo(str(layout, ": disc ", 2 * r_out, " across; bearings at ",
+         [for (c = centers) norm(c)]));
 
 // --- Stripes ---
 
