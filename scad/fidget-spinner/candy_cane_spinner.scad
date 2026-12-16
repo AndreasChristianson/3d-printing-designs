@@ -56,6 +56,13 @@ r_out   = layout == "tri" ? 40 : 57;   // the disc
 rim     = 5;      // outer bores to the rim, edge to edge
 edge_ch = 1.0;    // rim chamfer, top and bottom
 
+// --- Knurl (diamond, round the rim), as name_spinner.scad ---
+knurl       = true;
+knurl_depth = 0.7;
+knurl_pitch = 2.1;   // at the rim
+knurl_helix = 30;    // degrees off the axis
+knurl_n     = round(2 * PI * r_out / knurl_pitch);   // teeth
+
 $fn = 128;
 
 inner_angles = [90, 210, 330];
@@ -94,10 +101,32 @@ module stripes_2d() {
 
 // --- Body ---
 
-module disc() {
+module rim_blank() {
     rotate_extrude()
         polygon([[0, 0], [r_out - edge_ch, 0], [r_out, edge_ch],
                  [r_out, t - edge_ch], [r_out - edge_ch, t], [0, t]]);
+}
+
+module knurl_teeth(twist) {
+    linear_extrude(t, twist = twist, slices = 2 * t, convexity = 4)
+        polygon([for (i = [0 : 2 * knurl_n - 1])
+                     let (a = i * 180 / knurl_n,
+                          r = i % 2 == 0 ? r_out + 0.01 : r_out - knurl_depth)
+                     [r * cos(a), r * sin(a)]]);
+}
+
+// the blank, its rim knurled: two opposite helixes of teeth, crossed
+module disc() {
+    // twist that leans the teeth knurl_helix off the axis at the rim
+    tw = (t * tan(knurl_helix) / r_out) * 180 / PI;
+    intersection() {
+        rim_blank();
+        if (knurl)
+            union() {
+                cylinder(r = r_out - knurl_depth, h = t);
+                intersection() { knurl_teeth(tw); knurl_teeth(-tw); }
+            }
+    }
 }
 
 module bore() {
