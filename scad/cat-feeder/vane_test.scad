@@ -23,9 +23,10 @@
 //   axle     on its flat
 //   assembly (default): everything in place, in use orientation
 //
-// Hardware: 2x M3x25 + nuts (motor), 2x M3x10 (cap), 4x M3x8 (cover; self-tap into
-// the housing bosses), one SS-5GL / D2HW lever microswitch.
-// Assembly: vane on axle into housing, cover on, wheel on the axle stub. Drop the worm
+// Hardware: 2x M3x25 + nuts (motor), 2x M3x12 (cap), 5x M3x8 (cover), 7x M3 heat-set
+// inserts (4 long x 5 OD, as picam-mount: 5 in the housing bosses, 2 in the post),
+// one SS-5GL / D2HW lever microswitch.
+// Assembly: inserts in first. Vane on axle into housing, cover on, wheel on the axle stub. Drop the worm
 // in (journal into the post's half-hole), slide the motor shaft through the wall into
 // the worm bore, bolt the motor, then the cap.
 
@@ -55,10 +56,12 @@ duct_t    = 2.4;
 inlet_y   = 62;     // inlet duct top
 leg_y     = 80;     // outlet duct + legs down to the table
 foot_w    = 76;
-boss_r    = 4;
+boss_r    = 4.5;    // 2 mm of wall around the heat-set
 boss_at   = bore_r + wall + boss_r - 1;
 boss_ang  = [0, 135, 180, -45, -135];   // clear of the ducts and the motor
-pilot_d   = 2.6;    // M3 self-tap
+insert_d  = 4.2;    // M3 heat-set, 4 long x 5 OD (as picam-mount)
+insert_l  = 4;
+insert_h  = insert_l + 1.5;   // hole depth: room for the screw tip past the insert
 screw_d   = 3.3;
 
 /* ---------- Axle: printed D, through both walls ---------- */
@@ -96,8 +99,8 @@ shaft_in  = motor_x + tt_shaft_l - worm_x0;   // shaft length inside the worm
 jour_d    = 6;
 jour_l    = 4.5;
 post_x0   = worm_x1 + 0.5;
-post_t    = 8;
-post_hw   = 9;
+post_t    = 11;     // journal pocket, then the heat-sets behind it
+post_hw   = 9;      // y half-width; wider would hit the wheel
 drive_ang = -90;    // drive on the +X side, clear of the cover screws
 sw_x      = -21;    // microswitch pin line (on -X, opposite the drive): tune to your lever
 sw_pitch  = 9.5;
@@ -154,7 +157,7 @@ module housing() difference() {
     translate([-throat_w / 2, 0, z_in0]) cube([throat_w, inlet_y + 1, in_h + 1]);
     translate([-out_w / 2, -leg_y - 1, z_in0]) cube([out_w, leg_y + 1, in_h + 1]);
     translate([0, 0, -1]) cylinder(d = bear_d, h = wall + 2);
-    boss_pos() translate([0, 0, z_in1 - 12]) cylinder(d = pilot_d, h = 13);
+    boss_pos() translate([0, 0, z_in1 - insert_h]) cylinder(d = insert_d, h = insert_h + 1);
 }
 
 module vane() difference() {
@@ -208,13 +211,14 @@ module drive_wall() difference() {   // drive frame, on the cover
 }
 
 module post_block(z0, z1) translate([post_x0, a - post_hw, z0]) cube([post_t, 2 * post_hw, z1 - z0]);
-module post_holes(d, z0, h) for (s = [-1, 1]) translate([post_x0 + post_t / 2, a + s * 6.5, z0]) cylinder(d = d, h = h);
-module journal_hole() translate([post_x0 - 1, a, zc]) rotate([0, 90, 0]) cylinder(d = jour_d + 0.5, h = post_t + 2);
+// Screws sit behind the journal pocket (x), so the inserts clear the journal hole.
+module post_holes(d, z0, h) for (s = [-1, 1]) translate([post_x0 + post_t - insert_d / 2 - 1.9, a + s * 5, z0]) cylinder(d = d, h = h);
+module journal_hole() translate([post_x0 - 1, a, zc]) rotate([0, 90, 0]) cylinder(d = jour_d + 0.5, h = jour_l + 1.5);
 
 module post() difference() {   // lower half, on the cover
     post_block(0, zc);
     journal_hole();
-    post_holes(pilot_d, zc - 8, 9);
+    post_holes(insert_d, zc - insert_h, insert_h + 1);
 }
 
 module cap() difference() {    // upper half, drive frame
