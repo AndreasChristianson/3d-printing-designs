@@ -47,7 +47,10 @@ sad_r   = 30;
 sad_top = -10;     // floor's top: 6 deep there
 front_y = 10;      // its front: the strand drops from here to the inlet
 shell   = 7;       // under the floor
-end_a   = [-10, 190];   // round the axis, from +y over the top
+// Round the axis, from +y over the top. The strand comes off the spool's far
+// side, never straight up: it lands at 36 (empty) to 55 (full), or 25 at the
+// worst (160 mm spool, 50 mm hub), so the back stops short of that.
+end_a   = [15, 190];
 
 // --- Funnel: floor half width and corner radius, wide end to throat ---
 fun_w   = [16, 1];
@@ -60,7 +63,7 @@ half_w  = 30.5;    // the outer lanes' corner clips are at 31.2
 top_z   = -4;      // lift room under the PolyDryer screws (-1)
 soft    = 10;      // rounds the swell's crest
 // footprint: [y, z, radius], a smooth curve through these
-path = [[-8, -12, 8.5], [14, -12, 8.5], [38, -12.5, 9], [52, -18, 9], [62, -27, 8], [67, -36, 6]];
+path = [[-8, -12, 8.5], [14, -12, 8.5], [38, -12.5, 9], [52, -18, 9], [61, -25.5, 8], [66, -32, 6]];
 
 // --- Tongue (desiccant_prism.scad's, with a thicker barb: far less length) ---
 lift    = 2.4;
